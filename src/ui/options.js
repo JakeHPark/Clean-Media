@@ -1,0 +1,260 @@
+const scope = document.querySelector("#scope");
+const form = document.querySelector("#settings");
+const addSite = document.querySelector("#add-site");
+const siteHost = document.querySelector("#site-host");
+const ruleEditor = document.querySelector("#rule-editor");
+const status = document.querySelector("#status");
+const saveStatus = document.querySelector("#save-status");
+const configFile = document.querySelector("#config-file");
+const importButton = document.querySelector("#import-config");
+const exportButton = document.querySelector("#export-config");
+const transferStatus = document.querySelector("#transfer-status");
+const drafts = new Map();
+let config;
+let managed = false;
+
+function setBusy(busy) {
+  ruleEditor.disabled = busy || managed;
+  scope.disabled = busy;
+  siteHost.disabled = busy;
+  importButton.disabled = busy || managed;
+  exportButton.disabled = busy;
+}
+
+function draftFor(host) {
+  if (!drafts.has(host)) {
+    const saved = host ? Object.hasOwn(config.sites, host) && config.sites[host] : config.global;
+    drafts.set(host, {
+      images: [...(saved?.images ?? [])],
+      videos: [...(saved?.videos ?? [])],
+      rewrites: (saved?.rewrites ?? []).map((rule) => ({ ...rule }))
+    });
+  }
+  return drafts.get(host);
+}
+
+function renderScope(host) {
+  const hosts = new Set([...Object.keys(config.sites), ...drafts.keys()]);
+  if (host) {
+    hosts.add(host);
+  }
+  hosts.delete("");
+  scope.replaceChildren(new Option("Global settings", ""), ...[...hosts].sort().map((host) => new Option(host, host)));
+  scope.value = host;
+  const url = new URL(location.href);
+  if (host) {
+    url.searchParams.set("site", host);
+  } else {
+    url.searchParams.delete("site");
+  }
+  history.replaceState(null, "", url);
+
+  document.querySelector("#scope-title").textContent = host || "Global rules";
+  document.querySelector("#scope-help").textContent = host
+    ? "These rules are added to the global rules when this site is enabled."
+    : "These rules apply to every enabled site.";
+  saveStatus.textContent = "";
+  for (const type of ruleTypes) {
+    renderList(type);
+  }
+}
+
+function removeRule(type, index) {
+  draftFor(scope.value)[type].splice(index, 1);
+  renderList(type);
+  const nextRow = document.querySelector("#" + type).children[index];
+  (nextRow?.querySelector("input") ?? document.querySelector('[data-type="' + type + '"]')).focus();
+}
+
+function selectorRow(type, items, index) {
+  const row = document.querySelector("#selector-row").content.firstElementChild.cloneNode(true);
+  const input = row.querySelector("input");
+  input.id = type + "-" + index;
+  input.value = items[index];
+  input.placeholder = type === "images" ? "img.preview" : ".player-root";
+  const label = row.querySelector("label");
+  label.htmlFor = input.id;
+  label.textContent = (type === "images" ? "Image selector " : "Video selector ") + (index + 1);
+  input.addEventListener("input", () => {
+    items[index] = input.value;
+    input.setCustomValidity(selectorError(input.value));
+  });
+  return row;
+}
+
+function rewriteRow(items, index) {
+  const row = document.querySelector("#rewrite-row").content.firstElementChild.cloneNode(true);
+  const rule = items[index];
+  row.querySelector(":scope > legend").textContent = "Replacement " + (index + 1);
+  const pattern = row.querySelector('[name="pattern"]');
+  const replacement = row.querySelector('[name="replacement"]');
+  const unicode = row.querySelector('[name="unicode"]');
+  const flags = [...row.querySelectorAll('input[type="checkbox"]')];
+  pattern.value = rule.pattern;
+  replacement.value = rule.replacement;
+  unicode.value = ["u", "v"].find((value) => rule.flags?.includes(value)) ?? "";
+  for (const flag of flags) {
+    flag.checked = rule.flags?.includes(flag.value) ?? false;
+  }
+  row.addEventListener("input", () => {
+    rule.pattern = pattern.value;
+    rule.replacement = replacement.value;
+    rule.flags = flags.filter((flag) => flag.checked).map((flag) => flag.value).join("") + unicode.value;
+    pattern.setCustomValidity(patternError(rule.pattern, rule.flags));
+  });
+
+  for (const [button, offset] of [[".move-up", -1], [".move-down", 1]]) {
+    const move = row.querySelector(button);
+    move.disabled = !items[index + offset];
+    move.addEventListener("click", () => {
+      const next = index + offset;
+      [items[index], items[next]] = [items[next], items[index]];
+      renderList("rewrites");
+      document.querySelector("#rewrites").children[next].querySelector('[name="pattern"]').focus();
+    });
+  }
+  return row;
+}
+
+function renderList(type) {
+  const list = document.querySelector("#" + type);
+  const items = draftFor(scope.value)[type];
+  list.replaceChildren(...items.map((item, index) => {
+    const row = type === "rewrites" ? rewriteRow(items, index) : selectorRow(type, items, index);
+    const remove = row.querySelector(".remove-rule");
+    remove.setAttribute("aria-label", "Remove " + (type === "rewrites" ? "replacement" : type.slice(0, -1) + " selector") + " " + (index + 1));
+    remove.addEventListener("click", () => removeRule(type, index));
+    return row;
+  }));
+}
+
+for (const button of document.querySelectorAll(".add-rule")) {
+  button.addEventListener("click", () => {
+    const { type } = button.dataset;
+    draftFor(scope.value)[type].push(type === "rewrites" ? { pattern: "", replacement: "" } : "");
+    renderList(type);
+    document.querySelector("#" + type).lastElementChild.querySelector("input").focus();
+  });
+}
+
+scope.addEventListener("change", () => renderScope(scope.value));
+siteHost.addEventListener("input", () => siteHost.setCustomValidity(""));
+addSite.addEventListener("submit", (event) => {
+  event.preventDefault();
+  try {
+    const host = normalizeHostname(siteHost.value);
+    siteHost.value = "";
+    renderScope(host);
+  } catch (error) {
+    siteHost.setCustomValidity(error.message);
+    siteHost.reportValidity();
+  }
+});
+
+form.addEventListener("input", () => {
+  saveStatus.textContent = "";
+});
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const host = scope.value;
+  const draft = draftFor(host);
+  for (const type of selectorTypes) {
+    const inputs = document.querySelectorAll("#" + type + " input");
+    for (const [index, input] of inputs.entries()) {
+      input.setCustomValidity(selectorError(draft[type][index]));
+    }
+  }
+  const patterns = document.querySelectorAll('#rewrites [name="pattern"]');
+  for (const [index, input] of patterns.entries()) {
+    const { pattern, flags } = draft.rewrites[index];
+    input.setCustomValidity(patternError(pattern, flags));
+  }
+  if (!form.reportValidity()) {
+    return;
+  }
+  setBusy(true);
+  try {
+    config = await browser.runtime.sendMessage({ type: "save-media-rules", host, rules: draft });
+    drafts.delete(host);
+    renderScope(host);
+    saveStatus.textContent = "Saved. Refresh open pages to apply your changes.";
+  } catch (error) {
+    saveStatus.textContent = error.message;
+  } finally {
+    setBusy(false);
+  }
+});
+
+importButton.addEventListener("click", () => configFile.click());
+configFile.addEventListener("change", async () => {
+  const [file] = configFile.files;
+  if (!file) {
+    return;
+  }
+  setBusy(true);
+  transferStatus.textContent = "";
+  try {
+    config = await browser.runtime.sendMessage({ type: "import-media-config", json: await file.text() });
+    drafts.clear();
+    renderScope(scope.value);
+    transferStatus.textContent = "Settings imported. Refresh open pages to apply your changes.";
+  } catch (error) {
+    transferStatus.textContent = "Could not import settings. " + error.message;
+  } finally {
+    configFile.value = "";
+    setBusy(false);
+  }
+});
+
+exportButton.addEventListener("click", async () => {
+  transferStatus.textContent = "";
+  try {
+    const { config, error } = await readConfig();
+    if (error || !config) {
+      throw new Error(error ?? "Settings are unavailable.");
+    }
+    const file = new Blob([JSON.stringify(config, null, 2) + "\n"], { type: "application/json" });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "clean-media-config.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    transferStatus.textContent = "Exported saved settings.";
+  } catch (error) {
+    transferStatus.textContent = "Could not export settings. " + error.message;
+  }
+});
+
+async function start() {
+  const result = await readConfig();
+  if (result.error) {
+    status.textContent = "Invalid Firefox managed configuration. " + result.error;
+    return;
+  }
+  config = result.config;
+  managed = result.managed;
+  const site = new URLSearchParams(location.search).get("site");
+  let host = "";
+  if (site) {
+    try {
+      host = normalizeHostname(site);
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  }
+  renderScope(host);
+  setBusy(false);
+  form.hidden = false;
+  addSite.hidden = managed;
+  document.querySelector("#config-transfer").hidden = false;
+  if (managed) {
+    importButton.hidden = true;
+    document.querySelector("#transfer-help").textContent = "Export downloads a copy of the managed settings.";
+    status.textContent = "Managed by a Firefox configuration file. Edit the file and restart Firefox to apply changes.";
+  }
+}
+
+start().catch((error) => {
+  status.textContent = "Could not load the settings. " + error.message;
+});

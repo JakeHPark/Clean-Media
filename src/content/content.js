@@ -1,0 +1,495 @@
+(() => {
+  const imageMarker = "data-clean-media-image";
+  const galleryMarker = "data-clean-media-gallery";
+  const galleryItemMarker = "data-clean-media-gallery-item";
+  const videoMarker = "data-clean-media-video";
+  const videoPathMarker = "data-clean-media-video-path";
+  const overlayMarker = "data-clean-media-overlay";
+  const playerChromeMarker = "data-clean-media-player-chrome";
+  const jwPlayers = ".jwplayer, jwplayer";
+  const managedPlayers = jwPlayers + ", .nyp-video-player, :has(> cnx-lit-ui-template)";
+  const playerChrome = ".jw-controls, .jw-controlbar, .jw-display-container, .jw-title, .jw-rightclick, cnx-lit-ui-template";
+  const auxiliaryMedia = ":is(.jw-ads-view, .jw-ad-container, .cnx-ad-container, .cnx-ad-slot)";
+  const connatixAdState = ".cnx-in-ad, .cnx-in-ad-container";
+  const playbackLayers = "video, audio, iframe, .jw-media, " + auxiliaryMedia;
+  const imageExtension = /\.(?:apng|avif|bmp|cur|gif|ico|jfif|jpe?g|jxl|png|svgz?|webp)$/i;
+  const imageStates = new Map();
+  const guardedVideos = new WeakSet();
+  const startedVideos = new WeakSet();
+  const originalControls = new WeakMap();
+  let activeGalleries = new Set();
+  let activeGalleryItems = new Set();
+  let activeVideos = new Set();
+  let activeVideoPaths = new Set();
+  let hiddenOverlays = new Set();
+  let hiddenPlayerChrome = new Set();
+
+  function linkedImage(url, link) {
+    if (!url || !link) {
+      return null;
+    }
+    const imageType = /^image\//i.test(link.type);
+    const webURL = url.protocol === "https:" || url.protocol === "http:";
+    const fileURL = url.protocol === "file:" && location.protocol === "file:";
+    const knownImage = (webURL || fileURL) && (imageExtension.test(url.pathname) || imageType)
+      || (url.protocol === "data:" && /^data:image\//i.test(url.href))
+      || (url.protocol === "blob:" && url.origin === location.origin);
+    if (knownImage || (webURL && url.origin === location.origin && !url.username && !url.password)) {
+      return { href: url.href, knownImage };
+    }
+    return null;
+  }
+
+  function rewriteURL(url, rewrites) {
+    if (!url || !["http:", "https:"].includes(url.protocol)) {
+      return null;
+    }
+    let current = url;
+    for (const { pattern, replacement } of rewrites) {
+      const result = current.href.replace(pattern, replacement);
+      if (result !== current.href) {
+        const next = URL.parse(result, current);
+        if (next && ["http:", "https:"].includes(next.protocol) && !next.username && !next.password) {
+          current = next;
+        }
+      }
+    }
+    return current.href === url.href ? null : { href: current.href, knownImage: true };
+  }
+
+  function imageTargets(img, selected, rewrites, previous) {
+    const link = img.closest("a[href]");
+    const rawHref = link?.getAttribute("href").trim();
+    const url = rawHref ? URL.parse(rawHref, link.baseURI) : null;
+    const linkHref = url?.href;
+    const allowLinked = selected || (previous?.allowLinked && previous.linkHref === linkHref);
+    const src = img.getAttribute("src");
+    // Once promoted, match rules against the original sources instead of our replacement.
+    const sources = previous?.ready && src === previous.href
+      ? previous.sources
+      : [img.currentSrc, src].filter((source) => source?.trim() && source !== previous?.href);
+    const dataSrc = img.getAttribute("data-src");
+    const previouslyPromotedLazySource = previous?.ready && previous.dataSrcHref === previous.href;
+    const originalDataSrc = previouslyPromotedLazySource
+        && (dataSrc === previous.href || (dataSrc === null && src === previous.href))
+      ? previous.originalDataSrc
+      : dataSrc;
+    const targets = new Map();
+    let dataSrcHref;
+    if (rewrites.length) {
+      const candidates = [rewriteURL(url, rewrites)];
+      for (const source of sources) {
+        candidates.push(rewriteURL(URL.parse(source, img.baseURI), rewrites));
+      }
+      if (originalDataSrc?.trim()) {
+        const lazyTarget = rewriteURL(URL.parse(originalDataSrc, img.baseURI), rewrites);
+        dataSrcHref = lazyTarget?.href;
+        candidates.push(lazyTarget);
+      }
+      for (const target of candidates) {
+        if (target) {
+          targets.set(target.href, target);
+        }
+      }
+    }
+    const linked = allowLinked ? linkedImage(url, link) : null;
+    if (linked && !targets.has(linked.href)) {
+      targets.set(linked.href, linked);
+    }
+    return { targets: [...targets.values()], sources, allowLinked, linkHref, originalDataSrc, dataSrcHref };
+  }
+
+  async function canLoadImage(img, target) {
+    try {
+      if (!target.knownImage) {
+        const response = await fetch(target.href, { method: "HEAD", signal: AbortSignal.timeout(8000) });
+        if (!response.ok || !/^image\//i.test(response.headers.get("content-type") ?? "")) {
+          return false;
+        }
+      }
+      const probe = new Image();
+      probe.crossOrigin = img.crossOrigin;
+      probe.referrerPolicy = img.referrerPolicy;
+      probe.src = target.href;
+      await probe.decode();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function restoreImage(img, state) {
+    if (state.ready) {
+      if (img.getAttribute("src") === state.href) {
+        if (state.originalSrc === null) {
+          img.removeAttribute("src");
+        } else {
+          img.setAttribute("src", state.originalSrc);
+        }
+      }
+      if (state.dataSrcHref === state.href && img.getAttribute("data-src") === state.href) {
+        img.setAttribute("data-src", state.originalDataSrc);
+      }
+      for (const [source, srcset] of state.originalSrcsets) {
+        if (!source.hasAttribute("srcset")) {
+          source.setAttribute("srcset", srcset);
+        }
+      }
+      img.removeAttribute(imageMarker);
+    }
+    imageStates.delete(img);
+  }
+
+  function promoteImage(img, state) {
+    const sources = img.parentElement?.localName === "picture"
+      ? [...img.parentElement.querySelectorAll(":scope > source"), img]
+      : [img];
+
+    for (const [source, srcset] of state.originalSrcsets) {
+      if (!sources.includes(source)) {
+        if (!source.hasAttribute("srcset")) {
+          source.setAttribute("srcset", srcset);
+        }
+        state.originalSrcsets.delete(source);
+      }
+    }
+    for (const source of sources) {
+      if (source.hasAttribute("srcset")) {
+        state.originalSrcsets.set(source, source.getAttribute("srcset"));
+        source.removeAttribute("srcset");
+      }
+    }
+    if (img.getAttribute("src") !== state.href) {
+      state.originalSrc = img.getAttribute("src");
+      img.src = state.href;
+    }
+    if (state.dataSrcHref === state.href
+        && img.hasAttribute("data-src") && img.getAttribute("data-src") !== state.href) {
+      img.setAttribute("data-src", state.href);
+    }
+    if (!img.hasAttribute(imageMarker)) {
+      img.setAttribute(imageMarker, "");
+    }
+  }
+
+  function galleryChildren(element) {
+    return [...element.childNodes].filter((child) => {
+      if (child instanceof Element) {
+        return child.localName !== "br"
+          && !(element.localName === "figure" && child.localName === "figcaption");
+      }
+      return child.nodeType === Node.TEXT_NODE && child.textContent.trim() !== "";
+    });
+  }
+
+  function patchImageGalleries() {
+    const candidates = new Map();
+    for (const [img, state] of imageStates) {
+      const path = [];
+      for (let item = img.closest("a[href]"); item?.parentElement; item = item.parentElement) {
+        const parent = item.parentElement;
+        path.push(item);
+        if (parent.childElementCount <= 2 && galleryChildren(parent).length === 1) {
+          continue;
+        }
+        if (!candidates.has(parent)) {
+          candidates.set(parent, new Map());
+        }
+        const items = candidates.get(parent);
+        if (state.ready || !items.has(item)) {
+          items.set(item, { path, ready: state.ready });
+        }
+        break;
+      }
+    }
+
+    const galleries = new Set();
+    const galleryItems = new Set();
+    for (const [parent, paths] of candidates) {
+      if (paths.size < 2 || !galleryChildren(parent).every((child) => paths.has(child))) {
+        continue;
+      }
+      for (const { path, ready } of paths.values()) {
+        if (!ready) {
+          continue;
+        }
+        galleries.add(parent);
+        for (const item of path) {
+          galleryItems.add(item);
+        }
+      }
+    }
+    updateMarkers(activeGalleries, galleries, galleryMarker);
+    updateMarkers(activeGalleryItems, galleryItems, galleryItemMarker);
+    activeGalleries = galleries;
+    activeGalleryItems = galleryItems;
+  }
+
+  function patchImages(selectors, rewrites, schedulePatch) {
+    for (const [img, state] of imageStates) {
+      if (!img.isConnected) {
+        restoreImage(img, state);
+      }
+    }
+    const selected = new Set(selectors ? document.querySelectorAll(selectors) : []);
+    const images = new Set([...imageStates.keys(), ...selected]);
+    if (rewrites.length) {
+      for (const img of document.images) {
+        images.add(img);
+      }
+    }
+    for (const img of images) {
+      if (!(img instanceof HTMLImageElement)) {
+        continue;
+      }
+      const previous = imageStates.get(img);
+      const { targets, ...inputs } = imageTargets(img, selected.has(img), rewrites, previous);
+      const targetKey = JSON.stringify(targets);
+      if (previous?.targetKey === targetKey) {
+        Object.assign(previous, inputs);
+        if (previous.ready) {
+          promoteImage(img, previous);
+        }
+        continue;
+      }
+      if (previous) {
+        restoreImage(img, previous);
+      }
+      if (!targets.length) {
+        continue;
+      }
+      const state = {
+        targetKey,
+        ...inputs,
+        ready: false,
+        originalSrc: img.getAttribute("src"),
+        originalSrcsets: new Map()
+      };
+      imageStates.set(img, state);
+      void (async () => {
+        for (const target of targets) {
+          const loaded = await canLoadImage(img, target);
+          if (imageStates.get(img) !== state || !img.isConnected) {
+            return;
+          }
+          if (loaded) {
+            state.href = target.href;
+            state.ready = true;
+            schedulePatch();
+            return;
+          }
+        }
+      })();
+    }
+    patchImageGalleries();
+  }
+
+  function guardVideo(video) {
+    if (guardedVideos.has(video)) {
+      return;
+    }
+    guardedVideos.add(video);
+    for (const name of ["touchstart", "click", "mousedown", "pointerdown"]) {
+      video.addEventListener(name, (event) => {
+        if (video.hasAttribute(videoMarker)
+            && (name === "click" || video.parentElement?.hasAttribute(videoPathMarker))) {
+          event.stopPropagation();
+        }
+      });
+    }
+  }
+
+  function updateMarkers(previous, next, marker) {
+    for (const element of previous) {
+      if (!next.has(element)) {
+        element.removeAttribute(marker);
+      }
+    }
+    for (const element of next) {
+      if (!element.hasAttribute(marker)) {
+        element.setAttribute(marker, "");
+      }
+    }
+  }
+
+  function managedPlayerFor(element) {
+    return element.closest(jwPlayers) ?? element.closest(managedPlayers);
+  }
+
+  function canStripVideo(video, player) {
+    if (video.error) {
+      return false;
+    }
+    const hasFrame = video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA;
+    const started = startedVideos.has(video) || video.played.length > 0 || (!video.paused && hasFrame);
+    if (player) {
+      // Leave loading, playback transitions, and auxiliary media to the managed player.
+      if (!started || !hasFrame || !video.videoWidth || video.ended
+          || video.closest(auxiliaryMedia + ", " + connatixAdState)
+          || player.matches(".jw-flag-ads, .jw-state-idle, .jw-state-error, .jw-state-complete")) {
+        return false;
+      }
+      const container = video.closest(".nyp-video-player") ?? player;
+      const auxiliaries = container.querySelectorAll(auxiliaryMedia + " video, video" + auxiliaryMedia);
+      return ![...auxiliaries].some((media) => !media.paused && !media.ended);
+    }
+    return started || Boolean(video.currentSrc || video.srcObject || video.getAttribute("src")?.trim()
+      || video.querySelector('source[src]:not([src=""])'));
+  }
+
+  function patchPlayerChrome(scopes) {
+    const chrome = new Set();
+    for (const scope of scopes) {
+      for (const element of scope.querySelectorAll(playerChrome)) {
+        const owner = managedPlayerFor(element);
+        if ((owner !== scope && scope.contains(owner))
+            || element.querySelector(playbackLayers) || element.shadowRoot?.querySelector(playbackLayers)) {
+          continue;
+        }
+        chrome.add(element);
+      }
+    }
+    updateMarkers(hiddenPlayerChrome, chrome, playerChromeMarker);
+    hiddenPlayerChrome = chrome;
+  }
+
+  function patchVideos(selectors) {
+    const videos = new Set();
+    const paths = new Set();
+    const keep = new Set();
+    const overlays = new Set();
+    const managedScopes = new Set();
+    for (const target of document.querySelectorAll(selectors)) {
+      const article = articlePlayerFor(target);
+      if (article?.video) {
+        continue;
+      }
+      const players = target instanceof HTMLVideoElement ? [target] : target.querySelectorAll("video");
+      for (const video of players) {
+        const player = managedPlayerFor(video);
+        const ready = canStripVideo(video, player);
+        if (ready) {
+          videos.add(video);
+          if (article) {
+            void useArticleVideo(article, video);
+          }
+        }
+        if (player && ready && target !== video) {
+          managedScopes.add(target.contains(player) ? player : target);
+        }
+        for (let child = video; child !== target; child = child.parentElement) {
+          keep.add(child);
+          if (ready && !player) {
+            paths.add(child.parentElement);
+          }
+        }
+      }
+    }
+    for (const parent of paths) {
+      for (const sibling of parent.children) {
+        if (!keep.has(sibling) && !videos.has(sibling)) {
+          overlays.add(sibling);
+        }
+      }
+    }
+    updateMarkers(activeVideos, videos, videoMarker);
+    updateMarkers(activeVideoPaths, paths, videoPathMarker);
+    updateMarkers(hiddenOverlays, overlays, overlayMarker);
+    patchPlayerChrome(managedScopes);
+    for (const video of activeVideos) {
+      if (!videos.has(video) && !originalControls.get(video) && video.controls) {
+        video.controls = false;
+      }
+    }
+    for (const video of videos) {
+      if (!activeVideos.has(video)) {
+        originalControls.set(video, video.controls);
+      }
+      guardVideo(video);
+      if (!video.controls) {
+        video.controls = true;
+      }
+    }
+    activeVideos = videos;
+    activeVideoPaths = paths;
+    hiddenOverlays = overlays;
+  }
+
+  async function start() {
+    const rules = await browser.runtime.sendMessage("get-media-rules");
+    if (!rules) {
+      return;
+    }
+    const imageSelectors = rules.images.join(", ");
+    const videoSelectors = rules.videos.join(", ");
+    const rewrites = rules.rewrites.map(({ pattern, flags, replacement }) => ({
+      pattern: new RegExp(pattern, flags),
+      replacement
+    }));
+    if (!imageSelectors && !videoSelectors && !rewrites.length) {
+      return;
+    }
+
+    let scheduled = false;
+    function patch() {
+      scheduled = false;
+      if (imageSelectors || rewrites.length) {
+        patchImages(imageSelectors, rewrites, schedulePatch);
+      }
+      if (videoSelectors) {
+        patchVideos(videoSelectors);
+      }
+    }
+    function schedulePatch() {
+      if (!scheduled) {
+        scheduled = true;
+        if (document.hidden) {
+          setTimeout(patch, 0);
+        } else {
+          requestAnimationFrame(patch);
+        }
+      }
+    }
+    const markers = new Set([
+      imageMarker, galleryMarker, galleryItemMarker, videoMarker, videoPathMarker, overlayMarker, playerChromeMarker
+    ]);
+    const observer = new MutationObserver((changes) => {
+      if (changes.some(({ attributeName }) => !markers.has(attributeName))) {
+        schedulePatch();
+      }
+    });
+    observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true });
+    if (videoSelectors) {
+      for (const name of ["play", "playing", "pause", "loadedmetadata", "loadeddata", "waiting", "ended", "emptied", "error"]) {
+        document.addEventListener(name, (event) => {
+          const video = event.target;
+          if (!(video instanceof HTMLVideoElement)) {
+            return;
+          }
+          if (event.type === "playing") {
+            startedVideos.add(video);
+          } else if (event.type === "emptied" || event.type === "error") {
+            startedVideos.delete(video);
+          }
+          schedulePatch();
+        }, true);
+      }
+      window.addEventListener("contextmenu", (event) => {
+        if (activeVideos.has(event.target)) {
+          // Stop player menus before their handlers can cancel Firefox's menu.
+          event.stopImmediatePropagation();
+        }
+      }, true);
+    }
+    if (rewrites.length) {
+      document.addEventListener("load", (event) => {
+        if (event.target instanceof HTMLImageElement && !event.target.hasAttribute(imageMarker)) {
+          schedulePatch();
+        }
+      }, true);
+    }
+    patch();
+  }
+
+  start().catch((error) => console.error("Clean Media:", error));
+})();

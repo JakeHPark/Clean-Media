@@ -1,0 +1,106 @@
+img[data-clean-media-image],
+picture:has(> img[data-clean-media-image]),
+a:has(img[data-clean-media-image]),
+[data-clean-media-gallery-item] {
+  box-sizing: border-box !important;
+  width: auto !important;
+  height: auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: min(100%, 100vw) !important;
+  max-height: none !important;
+  aspect-ratio: auto !important;
+  position: static !important;
+  float: none !important;
+}
+
+a:has(img[data-clean-media-image]) {
+  display: inline-block !important;
+  vertical-align: top !important;
+}
+
+picture:has(> img[data-clean-media-image]),
+img[data-clean-media-image] {
+  display: block !important;
+}
+
+img[data-clean-media-image] {
+  object-fit: contain !important;
+}
+
+[data-clean-media-gallery] {
+  /* Keep image widths out of the parent column's intrinsic sizing. */
+  contain: inline-size !important;
+  box-sizing: border-box !important;
+  display: flex !important;
+  flex-flow: row wrap !important;
+  align-items: flex-start !important;
+  justify-content: flex-start !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: auto !important;
+  max-height: none !important;
+  row-gap: 0.5rem !important;
+}
+
+[data-clean-media-gallery-item] {
+  display: block !important;
+  width: max-content !important;
+  margin-inline: 0 !important;
+  flex: none !important;
+}
+
+[data-clean-media-overlay],
+[data-clean-media-player-chrome] {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+[data-clean-media-overlay] *,
+[data-clean-media-player-chrome] * {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* Empty sizing boxes still affect layout. */
+[data-clean-media-overlay]:not(:is(div, span):empty) {
+  display: none !important;
+}
+
+video[data-clean-media-video] {
+  pointer-events: auto !important;
+}
+
+[data-clean-media-video-path] > video[data-clean-media-video] {
+  visibility: visible !important;
+}
+
+[data-clean-media-video-path] > video[data-clean-media-video]:not(:fullscreen) {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  object-fit: contain !important;
+}
+
+.nyp-video-player:has(> [data-clean-media-article-video]) {
+  position: relative !important;
+}
+
+video[data-clean-media-article-video]:not(:fullscreen) {
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: 1 !important;
+  width: 100% !important;
+  height: 100% !important;
+  background: #000 !important;
+  object-fit: contain !important;
+}
+
+[data-clean-media-article-embed],
+[data-clean-media-article-embed] * {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}

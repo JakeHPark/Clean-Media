@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Clean Media</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../shared/config.js"></script>
+  <script defer src="popup.js"></script>
+</head>
+<body class="popup">
+  <main>
+    <header class="toolbar">
+      <h1 class="brand"><img src="../icons/clean-media-32.png" width="24" height="24" alt="">Clean Media</h1>
+      <button type="button" id="global-settings" class="icon-button" title="Global settings" aria-label="Global settings">⚙</button>
+    </header>
+    <section id="current-site" class="card" aria-labelledby="site-name" hidden>
+      <h2 id="site-name"></h2>
+      <label class="site-toggle">
+        <input type="checkbox" id="site-enabled">
+        <span>Enable on this site</span>
+      </label>
+      <button type="button" id="site-settings">Edit site settings</button>
+    </section>
+    <p id="status" role="status"></p>
+  </main>
+</body>
+</html>

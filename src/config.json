@@ -1,0 +1,37 @@
+{
+  "global": {
+    "images": [
+      "img[class*=\"thumbnail\"]",
+      "img.fg-image",
+      ".wp-block-gallery .wp-block-image a img",
+      ".wp-block-gallery .blocks-gallery-item a img",
+      ".gallery-item .gallery-icon a img",
+      ".ngg-gallery-thumbnail a img",
+      ".woocommerce-product-gallery__image a img",
+      "a[data-pswp-width][data-pswp-height] img",
+      "a[data-fancybox] img",
+      "img[src*=\"blogger.googleusercontent.com\"]"
+    ],
+    "videos": [".video-js", ".jwplayer", "jwplayer"],
+    "rewrites": [
+      {
+        "pattern": "^(https?://upload\\.wikimedia\\.org/[^/?#]+/[^/?#]+)/thumb/([0-9a-f]/[0-9a-f]{2}/[^/?#]+)/[^/?#]+(?:[?#].*)?$",
+        "replacement": "$1/$2"
+      },
+      {
+        "pattern": "^https?://t2\\.pixhost\\.[a-z]+/thumbs(?=[/?#]|$)",
+        "replacement": "https://img2.pixhost.cc/images"
+      }
+    ]
+  },
+  "sites": {
+    "blogspot.com": { "images": ["img"] },
+    "*.blogspot.com": { "images": ["img"] },
+    "nypost.com": {
+      "videos": [".nyp-video-player", ":has(> cnx-lit-ui-template):has(video)"]
+    },
+    "*.nypost.com": {
+      "videos": [".nyp-video-player", ":has(> cnx-lit-ui-template):has(video)"]
+    }
+  }
+}
