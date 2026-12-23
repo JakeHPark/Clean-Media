@@ -130,6 +130,7 @@ button {
 }
 
 input[type="text"],
+input[type="number"],
 select,
 button {
   min-height: 2.4rem;
@@ -220,6 +221,37 @@ button:disabled {
 
 .add-rule {
   margin-block-start: 0.65rem;
+}
+
+.video-source-setting {
+  display: block;
+  margin-block: 1rem 0.35rem;
+  max-width: 15rem;
+}
+
+.enhanced-fields {
+  border: 0;
+  margin: 0;
+  min-inline-size: 0;
+  padding: 0;
+}
+
+.enhanced-fields > * {
+  display: block;
+  margin-block-start: 0.7rem;
+}
+
+.enhanced-fields small {
+  display: block;
+  margin-block-start: 0.3rem;
+  color: var(--muted);
+  font-weight: normal;
+}
+
+.enhanced-fields input[type="number"] {
+  display: block;
+  width: 8rem;
+  margin-block-start: 0.2rem;
 }
 
 .rewrite-row {

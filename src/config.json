@@ -13,6 +13,7 @@
       "img[src*=\"blogger.googleusercontent.com\"]"
     ],
     "videos": [".video-js", ".jwplayer", "jwplayer"],
+    "preferVideoSources": true,
     "rewrites": [
       {
         "pattern": "^(https?://upload\\.wikimedia\\.org/[^/?#]+/[^/?#]+)/thumb/([0-9a-f]/[0-9a-f]{2}/[^/?#]+)/[^/?#]+(?:[?#].*)?$",
@@ -27,6 +28,12 @@
   "sites": {
     "blogspot.com": { "images": ["img"] },
     "*.blogspot.com": { "images": ["img"] },
+    "dotoritv.com": {
+      "enhancedVideoControls": { "videoSelector": "video", "saveKey": "q:v" }
+    },
+    "*.dotoritv.com": {
+      "enhancedVideoControls": { "videoSelector": "video", "saveKey": "q:v" }
+    },
     "nypost.com": {
       "videos": [".nyp-video-player", ":has(> cnx-lit-ui-template):has(video)"]
     },

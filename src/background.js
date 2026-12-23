@@ -47,7 +47,11 @@ browser.runtime.onMessage.addListener((message, sender) => {
         config.global = rules;
       } else {
         const host = normalizeHostname(message.host);
-        config.sites = { ...config.sites, [host]: { ...config.sites[host], ...rules } };
+        const previous = config.sites[host];
+        if (previous?.enabled !== undefined) {
+          rules.enabled = previous.enabled;
+        }
+        config.sites = { ...config.sites, [host]: rules };
       }
     });
   }

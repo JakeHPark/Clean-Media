@@ -3,6 +3,10 @@ const form = document.querySelector("#settings");
 const addSite = document.querySelector("#add-site");
 const siteHost = document.querySelector("#site-host");
 const ruleEditor = document.querySelector("#rule-editor");
+const preferVideoSources = document.querySelector("#prefer-video-sources");
+const enhancedMode = document.querySelector("#enhanced-controls-mode");
+const enhancedFields = document.querySelector("#enhanced-controls-fields");
+const enhancedInputs = [...enhancedFields.querySelectorAll("input")];
 const status = document.querySelector("#status");
 const saveStatus = document.querySelector("#save-status");
 const configFile = document.querySelector("#config-file");
@@ -24,11 +28,18 @@ function setBusy(busy) {
 function draftFor(host) {
   if (!drafts.has(host)) {
     const saved = host ? Object.hasOwn(config.sites, host) && config.sites[host] : config.global;
-    drafts.set(host, {
+    const draft = {
       images: [...(saved?.images ?? [])],
       videos: [...(saved?.videos ?? [])],
       rewrites: (saved?.rewrites ?? []).map((rule) => ({ ...rule }))
-    });
+    };
+    if (saved?.preferVideoSources !== undefined) {
+      draft.preferVideoSources = saved.preferVideoSources;
+    }
+    if (saved?.enhancedVideoControls !== undefined) {
+      draft.enhancedVideoControls = saved.enhancedVideoControls;
+    }
+    drafts.set(host, draft);
   }
   return drafts.get(host);
 }
@@ -51,12 +62,56 @@ function renderScope(host) {
 
   document.querySelector("#scope-title").textContent = host || "Global rules";
   document.querySelector("#scope-help").textContent = host
-    ? "These rules are added to the global rules when this site is enabled."
+    ? "Selector lists and URL replacements add to the global rules. Video preferences can override them for this site."
     : "These rules apply to every enabled site.";
   saveStatus.textContent = "";
+  preferVideoSources.options[0].hidden = !host;
+  const sourcePreference = draftFor(host).preferVideoSources;
+  preferVideoSources.value = sourcePreference === undefined ? (host ? "inherit" : "true") : String(sourcePreference);
+  const enhanced = draftFor(host).enhancedVideoControls;
+  enhancedMode.options[0].hidden = !host;
+  enhancedMode.value = enhanced ? "on" : enhanced === false || !host ? "off" : "inherit";
+  for (const input of enhancedInputs) {
+    const value = enhanced?.[input.name];
+    input.value = input.name === "videoSelector" ? value ?? "video"
+      : input.name === "volumeStep" && value !== undefined ? value * 100
+      : value ?? "";
+  }
+  updateEnhancedControls();
   for (const type of ruleTypes) {
     renderList(type);
   }
+}
+
+function updateEnhancedControls() {
+  const draft = draftFor(scope.value);
+  enhancedFields.hidden = enhancedFields.disabled = enhancedMode.value !== "on";
+  if (enhancedMode.value === "inherit") {
+    delete draft.enhancedVideoControls;
+    return;
+  }
+  if (enhancedMode.value === "off") {
+    draft.enhancedVideoControls = false;
+    return;
+  }
+  const settings = {};
+  for (const input of enhancedInputs) {
+    const value = input.value.trim();
+    let error = "";
+    if (input.name === "videoSelector" || (input.name === "overlayParentSelector" && value)) {
+      error = selectorError(value);
+    } else if (input.name === "saveKey") {
+      error = playbackKeyError(value);
+    } else if (input.type === "number" && value && input.valueAsNumber <= 0) {
+      error = "Enter a number greater than zero.";
+    }
+    input.setCustomValidity(error);
+    if (value) {
+      settings[input.name] = input.name === "volumeStep" ? input.valueAsNumber / 100
+        : input.type === "number" ? input.valueAsNumber : value;
+    }
+  }
+  draft.enhancedVideoControls = settings;
 }
 
 function removeRule(type, index) {
@@ -138,6 +193,22 @@ for (const button of document.querySelectorAll(".add-rule")) {
 }
 
 scope.addEventListener("change", () => renderScope(scope.value));
+enhancedMode.addEventListener("change", updateEnhancedControls);
+enhancedFields.addEventListener("input", updateEnhancedControls);
+enhancedFields.addEventListener("invalid", (event) => {
+  const details = event.target.closest("details");
+  if (details) {
+    details.open = true;
+  }
+}, true);
+preferVideoSources.addEventListener("change", () => {
+  const draft = draftFor(scope.value);
+  if (preferVideoSources.value === "inherit") {
+    delete draft.preferVideoSources;
+  } else {
+    draft.preferVideoSources = preferVideoSources.value === "true";
+  }
+});
 siteHost.addEventListener("input", () => siteHost.setCustomValidity(""));
 addSite.addEventListener("submit", (event) => {
   event.preventDefault();

@@ -55,10 +55,65 @@
           <button type="button" class="add-rule" data-type="images">Add image selector</button>
         </section>
         <section class="card rule-group" aria-labelledby="videos-title">
-          <h3 id="videos-title">Video selectors</h3>
+          <h3 id="videos-title">Video settings</h3>
           <p>Choose players to show with Firefox’s native controls.</p>
           <div id="videos" class="rule-list"></div>
           <button type="button" class="add-rule" data-type="videos">Add video selector</button>
+          <label class="video-source-setting">
+            Prefer child video sources
+            <select id="prefer-video-sources" aria-describedby="video-source-help">
+              <option value="inherit">Inherit</option>
+              <option value="true">On</option>
+              <option value="false">Off</option>
+            </select>
+          </label>
+          <p id="video-source-help">Try each video’s child sources before its own URL, even on videos without a matching selector.</p>
+        </section>
+        <section class="card rule-group" aria-labelledby="enhanced-title">
+          <h3 id="enhanced-title">Enhanced video controls</h3>
+          <p id="enhanced-help">Add keyboard shortcuts and remember where you left off on the first video that matches your selector.</p>
+          <label class="video-source-setting">
+            Enhanced controls
+            <select id="enhanced-controls-mode" aria-describedby="enhanced-help">
+              <option value="inherit">Inherit</option>
+              <option value="off">Off</option>
+              <option value="on">On</option>
+            </select>
+          </label>
+          <fieldset id="enhanced-controls-fields" class="enhanced-fields" hidden disabled>
+            <label>
+              Which video to control
+              <input name="videoSelector" type="text" spellcheck="false" placeholder=".main-player video" required>
+              <small>Enter a CSS selector. Use <code>video</code> for the first video on the page.</small>
+            </label>
+            <details>
+              <summary>Shortcut steps and playback memory</summary>
+              <div class="enhanced-fields">
+                <label>
+                  Left and right arrow jump (seconds)
+                  <input name="arrowSeekSeconds" type="number" min="0" step="any" placeholder="5">
+                </label>
+                <label>
+                  J and L jump (seconds)
+                  <input name="jlSeekSeconds" type="number" min="0" step="any" placeholder="10">
+                </label>
+                <label>
+                  Up and down arrow volume change (%)
+                  <input name="volumeStep" type="number" min="0" max="100" step="any" placeholder="10">
+                </label>
+                <label>
+                  Where to show shortcut feedback
+                  <input name="overlayParentSelector" type="text" spellcheck="false" placeholder=".player-shell">
+                  <small>Leave blank to center the message on the video. Enter a CSS selector to center it on another element.</small>
+                </label>
+                <label>
+                  How to remember playback positions
+                  <input name="saveKey" type="text" spellcheck="false" placeholder="q:v">
+                  <small>Leave blank to remember each video by its page and video address. Enter <code>q:v</code> if the page address has a video ID like <code>?v=123</code>. A plain name shares one position across videos on that site using the same name.</small>
+                </label>
+              </div>
+            </details>
+          </fieldset>
         </section>
         <section class="card rule-group" aria-labelledby="rewrites-title">
           <h3 id="rewrites-title">URL replacements</h3>

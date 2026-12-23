@@ -387,7 +387,7 @@
     }
     for (const parent of paths) {
       for (const sibling of parent.children) {
-        if (!keep.has(sibling) && !videos.has(sibling)) {
+        if (!keep.has(sibling) && !videos.has(sibling) && !sibling.hasAttribute(videoFeedbackMarker)) {
           overlays.add(sibling);
         }
       }
@@ -426,18 +426,25 @@
       pattern: new RegExp(pattern, flags),
       replacement
     }));
-    if (!imageSelectors && !videoSelectors && !rewrites.length) {
+    if (!imageSelectors && !videoSelectors && !rewrites.length && !rules.preferVideoSources && !rules.enhancedVideoControls) {
       return;
     }
+    const refreshEnhancedVideo = rules.enhancedVideoControls && enhanceVideoControls(rules.enhancedVideoControls);
 
     let scheduled = false;
     function patch() {
       scheduled = false;
+      if (rules.preferVideoSources) {
+        preferChildVideoSources();
+      }
       if (imageSelectors || rewrites.length) {
         patchImages(imageSelectors, rewrites, schedulePatch);
       }
       if (videoSelectors) {
         patchVideos(videoSelectors);
+      }
+      if (refreshEnhancedVideo) {
+        refreshEnhancedVideo();
       }
     }
     function schedulePatch() {

@@ -104,3 +104,17 @@ video[data-clean-media-article-video]:not(:fullscreen) {
   visibility: hidden !important;
   pointer-events: none !important;
 }
+
+[data-clean-media-video-feedback] {
+  position: fixed !important;
+  transform: translate(-50%, -50%) !important;
+  z-index: 2147483647 !important;
+  display: block !important;
+  pointer-events: none !important;
+  padding: 10px 20px !important;
+  border-radius: 10px !important;
+  background: rgb(0 0 0 / 70%) !important;
+  color: white !important;
+  font: 24px / 1.2 system-ui, sans-serif !important;
+  white-space: nowrap !important;
+}

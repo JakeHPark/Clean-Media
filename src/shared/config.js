@@ -68,8 +68,51 @@ function validateRewrites(value, path) {
   });
 }
 
+function playbackKeyError(value) {
+  return typeof value !== "string" || (value.trim().startsWith("q:") && !value.trim().slice(2).trim())
+    ? "Enter a name or put a query parameter name after q:."
+    : "";
+}
+
+function validateEnhancedVideoControls(value, path) {
+  if (value === false) {
+    return false;
+  }
+  const selectors = ["videoSelector", "overlayParentSelector"];
+  const steps = ["arrowSeekSeconds", "jlSeekSeconds", "volumeStep"];
+  if (!isObject(value) || Object.keys(value).some((key) => ![...selectors, ...steps, "saveKey"].includes(key))) {
+    throw new Error(path + " must be false or an enhanced video controls object.");
+  }
+  const result = {};
+  for (const key of selectors) {
+    if (key === "videoSelector" || Object.hasOwn(value, key)) {
+      if (selectorError(value[key])) {
+        throw new Error(path + "." + key + " must be a valid CSS selector.");
+      }
+      result[key] = value[key].trim();
+    }
+  }
+  if (Object.hasOwn(value, "saveKey")) {
+    const error = playbackKeyError(value.saveKey);
+    if (error) {
+      throw new Error(path + ".saveKey is invalid. " + error);
+    }
+    result.saveKey = value.saveKey.trim();
+  }
+  for (const key of steps) {
+    if (Object.hasOwn(value, key)) {
+      if (!Number.isFinite(value[key]) || value[key] <= 0 || (key === "volumeStep" && value[key] > 1)) {
+        throw new Error(path + "." + key + (key === "volumeStep" ? " must be greater than 0 and at most 1." : " must be greater than 0."));
+      }
+      result[key] = value[key];
+    }
+  }
+  return result;
+}
+
 function validateRules(value, path, site = false) {
-  const keys = site ? [...ruleTypes, "enabled"] : ruleTypes;
+  const booleans = site ? ["preferVideoSources", "enabled"] : ["preferVideoSources"];
+  const keys = [...ruleTypes, ...booleans, "enhancedVideoControls"];
   if (!isObject(value) || Object.keys(value).some((key) => !keys.includes(key))) {
     throw new Error(path + " contains an unknown setting or is not an object.");
   }
@@ -88,11 +131,16 @@ function validateRules(value, path, site = false) {
   if (Object.hasOwn(value, "rewrites")) {
     result.rewrites = validateRewrites(value.rewrites, path + ".rewrites");
   }
-  if (site && Object.hasOwn(value, "enabled")) {
-    if (typeof value.enabled !== "boolean") {
-      throw new Error(path + ".enabled must be true or false.");
+  if (Object.hasOwn(value, "enhancedVideoControls")) {
+    result.enhancedVideoControls = validateEnhancedVideoControls(value.enhancedVideoControls, path + ".enhancedVideoControls");
+  }
+  for (const key of booleans) {
+    if (Object.hasOwn(value, key)) {
+      if (typeof value[key] !== "boolean") {
+        throw new Error(path + "." + key + " must be true or false.");
+      }
+      result[key] = value[key];
     }
-    result.enabled = value.enabled;
   }
   return result;
 }
@@ -141,11 +189,15 @@ function matchingSites(config, hostname) {
     .filter(([pattern]) => pattern.startsWith("*.") ? host.endsWith(pattern.slice(1)) : host === pattern);
 }
 
-function isSiteEnabled(config, host) {
-  const matches = matchingSites(config, host).filter(([, rules]) => rules.enabled !== undefined);
+function siteOverride(config, host, key) {
+  const matches = matchingSites(config, host).filter(([, rules]) => rules[key] !== undefined);
   const exact = matches.find(([pattern]) => pattern === host);
   const mostSpecific = exact ?? matches.sort(([a], [b]) => b.length - a.length)[0];
-  return mostSpecific?.[1].enabled ?? true;
+  return mostSpecific?.[1][key];
+}
+
+function isSiteEnabled(config, host) {
+  return siteOverride(config, host, "enabled") ?? true;
 }
 
 function rulesFor(config, hostname) {
@@ -154,6 +206,8 @@ function rulesFor(config, hostname) {
   return {
     images: [...new Set(scopes.flatMap((rules) => rules.images))],
     videos: [...new Set(scopes.flatMap((rules) => rules.videos))],
-    rewrites: scopes.flatMap((rules) => rules.rewrites ?? [])
+    rewrites: scopes.flatMap((rules) => rules.rewrites ?? []),
+    preferVideoSources: siteOverride(config, hostname, "preferVideoSources") ?? config.global.preferVideoSources ?? true,
+    enhancedVideoControls: siteOverride(config, hostname, "enhancedVideoControls") ?? config.global.enhancedVideoControls ?? false
   };
 }

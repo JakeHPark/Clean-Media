@@ -18,6 +18,26 @@ Clean Media is a Firefox extension for replacing linked thumbnails with the orig
 
 **Videos.** A video selector can match a whole player or the `video` element itself. For a wrapper, Clean Media hides surrounding controls and keeps sizing elements in place. For JW Player and Connatix, the site’s Play button stays available until the main video starts. Clean Media then hides the custom control layer while keeping the media layer intact. Site controls return during ads, unloading, or an error. Try it out on [New York Post](https://nypost.com/2026/12/22/us-news/trump-greets-new-israeli-pm-eisenkot-with-36-second-handshake-but-wont-budge-on-military-aid/)!
 
+**Prefer child video sources.** This separate setting is on globally by default and applies to every `<video>` on enabled pages. When the video’s own `src` differs from the first compatible child `<source>`, Clean Media lets Firefox try the child sources in order and keeps the video’s original URL as a final fallback. Application-managed blob and object sources keep their existing selection. Use **Prefer child video sources** in global or site settings to turn this off, or choose **Inherit** for a site to use the broader setting. [HTML media source selection](https://html.spec.whatwg.org/multipage/media.html#concept-media-load-resource)
+
+## Enhanced video controls
+
+Enhanced controls apply to the **first video that matches your selector**, in page order. Enter `video` for the first video on the page, or use a selector like `.main-player video` to target a particular player. For embedded frames, the rule applies separately inside each frame. You can use these shortcuts alongside Firefox’s native controls.
+
+| Shortcut | What it does |
+| --- | --- |
+| Space or K | Play or pause |
+| Left and right arrows | Jump back or forward 5 seconds |
+| J and L | Jump back or forward 10 seconds |
+| Up and down arrows | Raise or lower volume by 10 percentage points |
+| M | Mute or unmute |
+
+**Shortcut steps and playback memory** lets you change the jump times and volume step. Seek, volume, and mute shortcuts briefly show feedback over the video. Use **Where to show shortcut feedback** to center the message over another element, such as the whole player.
+
+Clean Media remembers where you stopped using the site’s local storage in Firefox. By default, it uses the page and video addresses to tell clips apart. If the page address uses a video ID, such as `?v=123`, enter `q:v` under **How to remember playback positions** to remember each ID separately. If the parameter is missing, Clean Media uses the page and video addresses. A plain name shares one saved position across videos on that site configured with that name. Playback positions stay in Firefox and are separate from settings backups.
+
+Enhanced controls are off globally by default. Choose **On**, **Off**, or **Inherit** from the site settings. **Inherit** uses the closest matching wildcard setting, then the global setting.
+
 ## Built-in integrations
 
 | Site or media host | Default behavior |
@@ -25,6 +45,7 @@ Clean Media is a Firefox extension for replacing linked thumbnails with the orig
 | **Blogger and Blogspot** | All `img` elements are eligible for linked-image expansion on `blogspot.com` and its subdomains. Clean Media also matches `img[src*="blogger.googleusercontent.com"]` on any site. |
 | **Wikimedia** | Rewrites `upload.wikimedia.org` thumbnail URLs to the original file and drops the query string and fragment. This also works for images embedded on other sites and links that point to a description page. |
 | **Pixhost** | Rewrites `t2.pixhost.*/thumbs/…` to `https://img2.pixhost.cc/images/…` and preserves the rest of the URL. Also covers lazy-loaded images using `data-src`. |
+| **DotoriTV** | Adds enhanced controls to the first `video` on `dotoritv.com` and its subdomains. Playback resumes by video ID from the `v` parameter in the page address. |
 | **New York Post** | Cleans up JW Player and Connatix controls on `nypost.com` and its subdomains. If the article publishes a playable MP4 matching the embedded clip, Clean Media uses a single native player after the main video starts so seeking stays on the article clip. If the MP4 fails to load, the site player remains available. |
 
 The global video selectors also cover Video.js and JW Player embeds. The global image defaults match classes containing `thumbnail` and the gallery markup below. Selector-based expansion still requires a link to a loadable image.
@@ -51,12 +72,17 @@ The import and export format is the same as the bundled config. For example:
   "global": {
     "images": ["img[class*=\"thumbnail\"]", "img.fg-image"],
     "videos": [".video-js", ".jwplayer"],
+    "preferVideoSources": true,
     "rewrites": []
   },
   "sites": {
     "example.org": {
       "images": ["img.preview"],
       "videos": [".player-root"],
+      "enhancedVideoControls": {
+        "videoSelector": ".player-root video",
+        "saveKey": "q:v"
+      },
       "rewrites": [
         {
           "pattern": "^https://images\\.example\\.org/thumbs/(.+)\\.jpg$",
@@ -67,7 +93,14 @@ The import and export format is the same as the bundled config. For example:
     },
     "*.example.net": {
       "enabled": false
+    },
+    "player.example.org": {
+      "preferVideoSources": false
     }
   }
 }
 ```
+
+Configurations that omit `global.preferVideoSources` use the default value of `true`. To inherit this setting for a site, omit its `preferVideoSources` key. An exact site override wins over a wildcard, and the most specific matching wildcard wins over broader ones.
+
+`enhancedVideoControls` takes a settings object to turn it on, or `false` to turn it off. Omit it from a site to inherit the broader setting. An object replaces the broader enhanced controls settings for that site. Only `videoSelector` is required. The optional fields are `overlayParentSelector`, `saveKey`, `arrowSeekSeconds` (default `5`), `jlSeekSeconds` (default `10`), and `volumeStep` (default `0.1`, or 10 percentage points).
