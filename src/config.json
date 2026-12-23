@@ -20,8 +20,9 @@
     "preferVideoSources": true,
     "rewrites": [
       {
-        "pattern": "^(https?://upload\\.wikimedia\\.org/[^/?#]+/[^/?#]+)/thumb/([0-9a-f]/[0-9a-f]{2}/[^/?#]+)/[^/?#]+(?:[?#].*)?$",
-        "replacement": "$1/$2"
+        "pattern": "^(https?://)(?:upload|thumb)\\.wikimedia\\.org(/[^/?#]+/[^/?#]+)/thumb/([0-9a-f]/[0-9a-f]{2}/[^/?#]+)/[^/?#]+(?:[?#].*)?$",
+        "replacement": "$1upload.wikimedia.org$2/$3",
+        "excludeSelector": ":is(.fastcci-buttonset, button, [role=button], [role=menu], [role=menuitem], .see-also, .mbox-image) img, .mw-parser-output .infobox img:not(figure img, .mw-file-description img)"
       },
       {
         "pattern": "^https?://t2\\.pixhost\\.[a-z]+/thumbs(?=[/?#]|$)",

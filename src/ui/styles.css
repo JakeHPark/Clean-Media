@@ -306,6 +306,7 @@ button:disabled {
 }
 
 .flag-list label,
+.rewrite-wrapper,
 .site-toggle {
   display: flex;
   align-items: center;

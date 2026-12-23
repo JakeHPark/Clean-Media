@@ -183,10 +183,14 @@ function rewriteRow(items, index) {
   row.querySelector(":scope > legend").textContent = "Replacement " + (index + 1);
   const pattern = row.querySelector('[name="pattern"]');
   const replacement = row.querySelector('[name="replacement"]');
+  const excludeSelector = row.querySelector('[name="excludeSelector"]');
+  const resizeWrapper = row.querySelector('[name="resizeWrapper"]');
   const unicode = row.querySelector('[name="unicode"]');
-  const flags = [...row.querySelectorAll('input[type="checkbox"]')];
+  const flags = [...row.querySelectorAll('.flag-list input[type="checkbox"]')];
   pattern.value = rule.pattern;
   replacement.value = rule.replacement;
+  excludeSelector.value = rule.excludeSelector ?? "";
+  resizeWrapper.checked = rule.resizeWrapper ?? true;
   unicode.value = ["u", "v"].find((value) => rule.flags?.includes(value)) ?? "";
   for (const flag of flags) {
     flag.checked = rule.flags?.includes(flag.value) ?? false;
@@ -194,6 +198,14 @@ function rewriteRow(items, index) {
   row.addEventListener("input", () => {
     rule.pattern = pattern.value;
     rule.replacement = replacement.value;
+    const excluded = excludeSelector.value.trim();
+    if (excluded) {
+      rule.excludeSelector = excluded;
+    } else {
+      delete rule.excludeSelector;
+    }
+    excludeSelector.setCustomValidity(excluded ? selectorError(excluded) : "");
+    rule.resizeWrapper = resizeWrapper.checked;
     rule.flags = flags.filter((flag) => flag.checked).map((flag) => flag.value).join("") + unicode.value;
     pattern.setCustomValidity(patternError(rule.pattern, rule.flags));
   });

@@ -53,11 +53,17 @@ function validateRewrites(value, path) {
   return value.map((rule, index) => {
     const name = path + "[" + index + "]";
     if (!isObject(rule)
-        || Object.keys(rule).some((key) => !["pattern", "replacement", "flags"].includes(key))
+        || Object.keys(rule).some((key) => !["pattern", "replacement", "flags", "resizeWrapper", "excludeSelector"].includes(key))
         || typeof rule.pattern !== "string" || !rule.pattern
         || typeof rule.replacement !== "string"
         || (Object.hasOwn(rule, "flags") && typeof rule.flags !== "string")) {
       throw new Error(name + " must have a nonempty pattern, a replacement string, and optional flags.");
+    }
+    if (Object.hasOwn(rule, "resizeWrapper") && typeof rule.resizeWrapper !== "boolean") {
+      throw new Error(name + ".resizeWrapper must be true or false.");
+    }
+    if (Object.hasOwn(rule, "excludeSelector") && selectorError(rule.excludeSelector)) {
+      throw new Error(name + ".excludeSelector must be a valid CSS selector.");
     }
     const error = patternError(rule.pattern, rule.flags);
     if (error) {

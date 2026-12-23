@@ -36,10 +36,16 @@ img[data-clean-media-image] {
 }
 
 figure:is([data-clean-media-image-wrapper], [data-clean-media-gallery-item]) > figcaption,
-.wp-caption:is([data-clean-media-image-wrapper], [data-clean-media-gallery-item]) > .wp-caption-text {
+.wp-caption:is([data-clean-media-image-wrapper], [data-clean-media-gallery-item]) > .wp-caption-text,
+li.gallerybox:is([data-clean-media-image-wrapper], [data-clean-media-gallery-item]) > .gallerytext {
   /* Wrap captions to the image width without letting the text size the wrapper. */
   contain: inline-size !important;
   overflow-wrap: anywhere !important;
+}
+
+li.gallerybox > .thumb[data-clean-media-image-wrapper] {
+  height: auto !important;
+  max-height: none !important;
 }
 
 [data-clean-media-gallery] {
@@ -56,6 +62,11 @@ figure:is([data-clean-media-image-wrapper], [data-clean-media-gallery-item]) > f
   height: auto !important;
   max-height: none !important;
   row-gap: 0.5rem !important;
+}
+
+/* Keep full-size tiles on their own rows while the remaining thumbnails load. */
+ul.gallery[data-clean-media-gallery]:has(> li.gallerybox:not([data-clean-media-gallery-item])) {
+  display: block !important;
 }
 
 [data-clean-media-gallery-item] {

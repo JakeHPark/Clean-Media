@@ -14,10 +14,14 @@
   const connatixAdState = ".cnx-in-ad, .cnx-in-ad-container";
   const playbackLayers = "video, audio, iframe, .jw-media, " + auxiliaryMedia;
   const imageExtension = /\.(?:apng|avif|bmp|cur|gif|ico|jfif|jpe?g|jxl|png|svgz?|webp)$/i;
+  const maxConcurrentImageProbes = 4;
   const imageStates = new Map();
+  const nearbyImages = new WeakSet();
   const guardedVideos = new WeakSet();
   const startedVideos = new WeakSet();
   const originalControls = new WeakMap();
+  let lazyImages;
+  let activeImageProbes = 0;
   let activeImageWrappers = new Set();
   let activeGalleries = new Set();
   let activeGalleryItems = new Set();
@@ -47,16 +51,19 @@
       return null;
     }
     let current = url;
-    for (const { pattern, replacement } of rewrites) {
+    let resizeWrapper;
+    for (const rule of rewrites) {
+      const { pattern, replacement } = rule;
       const result = current.href.replace(pattern, replacement);
       if (result !== current.href) {
         const next = URL.parse(result, current);
         if (next && ["http:", "https:"].includes(next.protocol) && !next.username && !next.password) {
           current = next;
+          resizeWrapper = rule.resizeWrapper;
         }
       }
     }
-    return current.href === url.href ? null : { href: current.href, knownImage: true };
+    return current.href === url.href ? null : { href: current.href, knownImage: true, resizeWrapper };
   }
 
   function imageTargets(img, matchedRule, rewrites, previous) {
@@ -78,18 +85,19 @@
       : dataSrc;
     const targets = new Map();
     let dataSrcHref;
-    if (rewrites.length) {
-      const candidates = [rewriteURL(url, rewrites)];
+    const applicableRewrites = rewrites.filter(({ excludeSelector }) => !excludeSelector || !img.matches(excludeSelector));
+    if (applicableRewrites.length) {
+      const candidates = [rewriteURL(url, applicableRewrites)];
       for (const source of sources) {
-        candidates.push(rewriteURL(URL.parse(source, img.baseURI), rewrites));
+        candidates.push(rewriteURL(URL.parse(source, img.baseURI), applicableRewrites));
       }
       if (originalDataSrc?.trim()) {
-        const lazyTarget = rewriteURL(URL.parse(originalDataSrc, img.baseURI), rewrites);
+        const lazyTarget = rewriteURL(URL.parse(originalDataSrc, img.baseURI), applicableRewrites);
         dataSrcHref = lazyTarget?.href;
         candidates.push(lazyTarget);
       }
       for (const target of candidates) {
-        if (target) {
+        if (target && !targets.has(target.href)) {
           targets.set(target.href, target);
         }
       }
@@ -121,6 +129,10 @@
   }
 
   function restoreImage(img, state) {
+    if (state.waitForViewport) {
+      lazyImages.unobserve(img);
+      nearbyImages.delete(img);
+    }
     if (state.ready) {
       if (img.getAttribute("src") === state.href) {
         if (state.originalSrc === null) {
@@ -180,6 +192,7 @@
         return child.localName !== "br"
           && !(element.localName === "figure" && child.localName === "figcaption")
           && !(element.classList.contains("wp-caption") && child.classList.contains("wp-caption-text"))
+          && !(element.matches("li.gallerybox") && child.classList.contains("gallerytext"))
           && getComputedStyle(child).display !== "none";
       }
       return child.nodeType === Node.TEXT_NODE && child.textContent.trim() !== "";
@@ -193,7 +206,7 @@
     }
     for (let item = start; item.parentElement && item.parentElement !== matched; item = item.parentElement) {
       const parent = item.parentElement;
-      if (!parent.matches(":is(div, figure, span):not([role]:not([role=figure], [role=presentation], [role=none]))")) {
+      if (!parent.matches(":is(div, figure, span, li.gallerybox):not([role]:not([role=figure], [role=presentation], [role=none]))")) {
         break;
       }
       const children = layoutChildren(parent);
@@ -222,10 +235,10 @@
 
     for (const [img, state] of imageStates) {
       const link = img.closest("a[href]");
-      const setting = state.rule?.wrapper;
+      const setting = state.resizeWrapper === false ? "off" : state.rule?.wrapper;
       const off = setting === "off";
       const start = link ?? img.closest("picture") ?? img;
-      if (state.ready && !off && (link || state.rule)) {
+      if (state.ready && !off && (link || state.rule || state.resizeWrapper)) {
         addImageWrappers(wrappers, start, setting, layoutChildren);
       }
       const path = [];
@@ -255,11 +268,14 @@
     const galleries = new Set();
     const galleryItems = new Set();
     for (const [parent, paths] of candidates) {
-      if (paths.size < 2 || !layoutChildren(parent).every((child) => paths.has(child) && !paths.get(child).off)) {
+      const children = layoutChildren(parent);
+      const mediaWikiGallery = parent.matches("ul.gallery")
+        && children.every((child) => child instanceof Element && child.matches("li.gallerybox"));
+      if (!mediaWikiGallery && (paths.size < 2 || !children.every((child) => paths.has(child) && !paths.get(child).off))) {
         continue;
       }
-      for (const { path, ready } of paths.values()) {
-        if (!ready) {
+      for (const { path, ready, off } of paths.values()) {
+        if (!ready || off) {
           continue;
         }
         galleries.add(parent);
@@ -274,6 +290,42 @@
     activeImageWrappers = wrappers;
     activeGalleries = galleries;
     activeGalleryItems = galleryItems;
+  }
+
+  function probeImages(schedulePatch) {
+    for (const [img, state] of imageStates) {
+      if (activeImageProbes >= maxConcurrentImageProbes) {
+        break;
+      }
+      if (state.probed || (state.waitForViewport && !nearbyImages.has(img))) {
+        continue;
+      }
+      state.probed = true;
+      if (state.waitForViewport) {
+        lazyImages.unobserve(img);
+        nearbyImages.delete(img);
+      }
+      activeImageProbes++;
+      void (async () => {
+        try {
+          for (const target of state.targets) {
+            const loaded = await canLoadImage(img, target);
+            if (imageStates.get(img) !== state || !img.isConnected) {
+              return;
+            }
+            if (loaded) {
+              state.href = target.href;
+              state.resizeWrapper = target.resizeWrapper;
+              state.ready = true;
+              return;
+            }
+          }
+        } finally {
+          activeImageProbes--;
+          schedulePatch();
+        }
+      })();
+    }
   }
 
   function patchImages(rules, selectors, rewrites, schedulePatch) {
@@ -312,28 +364,20 @@
       }
       const state = {
         targetKey,
+        targets,
         ...inputs,
+        waitForViewport: img.loading === "lazy" && targets.some((target) => target.resizeWrapper !== undefined),
         ready: false,
         originalSrc: img.getAttribute("src"),
         originalSrcsets: new Map()
       };
       imageStates.set(img, state);
-      void (async () => {
-        for (const target of targets) {
-          const loaded = await canLoadImage(img, target);
-          if (imageStates.get(img) !== state || !img.isConnected) {
-            return;
-          }
-          if (loaded) {
-            state.href = target.href;
-            state.ready = true;
-            schedulePatch();
-            return;
-          }
-        }
-      })();
+      if (state.waitForViewport) {
+        lazyImages.observe(img);
+      }
     }
     patchImageLayout();
+    probeImages(schedulePatch);
   }
 
   function guardVideo(video) {
@@ -474,9 +518,11 @@
     }
     const imageSelectors = rules.images.map(({ selector }) => selector).join(", ");
     const videoSelectors = rules.videos.join(", ");
-    const rewrites = rules.rewrites.map(({ pattern, flags, replacement }) => ({
+    const rewrites = rules.rewrites.map(({ pattern, flags, replacement, resizeWrapper = true, excludeSelector }) => ({
       pattern: new RegExp(pattern, flags),
-      replacement
+      replacement,
+      resizeWrapper,
+      excludeSelector
     }));
     if (!imageSelectors && !videoSelectors && !rewrites.length && !rules.preferVideoSources && !rules.enhancedVideoControls) {
       return;
@@ -520,6 +566,16 @@
     observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true });
     if (imageSelectors || rewrites.length) {
       window.addEventListener("resize", schedulePatch);
+      lazyImages = new IntersectionObserver((entries) => {
+        for (const { target, isIntersecting } of entries) {
+          if (isIntersecting) {
+            nearbyImages.add(target);
+          } else {
+            nearbyImages.delete(target);
+          }
+        }
+        schedulePatch();
+      }, { rootMargin: "400px 0px" });
     }
     if (videoSelectors) {
       for (const name of ["play", "playing", "pause", "loadedmetadata", "loadeddata", "waiting", "ended", "emptied", "error"]) {
