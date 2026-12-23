@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Clean Media",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Expand gallery thumbnails to full size and clean up bloated video controls.",
   "icons": {
     "16": "icons/clean-media-16.png",

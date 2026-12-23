@@ -167,8 +167,8 @@ function parseConfig(value) {
 }
 
 async function readConfig() {
-  const managed = await browser.storage.managed.get(storageKey).catch(() => ({}));
-  if (Object.hasOwn(managed, storageKey)) {
+  const managed = await browser.storage.managed?.get(storageKey).catch(() => null);
+  if (managed && Object.hasOwn(managed, storageKey)) {
     try {
       return { config: parseConfig(managed[storageKey]), managed: true };
     } catch (error) {

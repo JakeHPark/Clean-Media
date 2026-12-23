@@ -1,6 +1,6 @@
 # Clean Media
 
-Expand gallery thumbnails to full size and clean up bloated video controls.
+Expand gallery thumbnails to full size and clean up bloated video controls. Also comes with enhanced video controls, including remembering position, seeking with `j` and `l`, and pausing with the space bar.
 
 Clean Media is a Firefox extension for replacing linked thumbnails with the original image and using Firefox’s native video controls. You can customise its rules globally or per site, and disable it for any site from the toolbar.
 
@@ -18,7 +18,7 @@ Clean Media is a Firefox extension for replacing linked thumbnails with the orig
 
 **Videos.** A video selector can match a whole player or the `video` element itself. For a wrapper, Clean Media hides surrounding controls and keeps sizing elements in place. For JW Player and Connatix, the site’s Play button stays available until the main video starts. Clean Media then hides the custom control layer while keeping the media layer intact. Site controls return during ads, unloading, or an error. Try it out on [New York Post](https://nypost.com/2026/12/22/us-news/trump-greets-new-israeli-pm-eisenkot-with-36-second-handshake-but-wont-budge-on-military-aid/)!
 
-**Prefer child video sources.** This separate setting is on globally by default and applies to every `<video>` on enabled pages. When the video’s own `src` differs from the first compatible child `<source>`, Clean Media lets Firefox try the child sources in order and keeps the video’s original URL as a final fallback. Application-managed blob and object sources keep their existing selection. Use **Prefer child video sources** in global or site settings to turn this off, or choose **Inherit** for a site to use the broader setting. [HTML media source selection](https://html.spec.whatwg.org/multipage/media.html#concept-media-load-resource)
+**Prefer child video sources.** This separate setting is on globally by default and applies to every `<video>` on enabled pages. When the video’s own `src` differs from the first compatible child `<source>`, Clean Media lets Firefox try the child sources in order and keeps the video’s original URL as a final fallback. Application-managed blob and object sources keep their existing selection. Use **Prefer child video sources** in global or site settings to turn this off, or choose **Inherit** for a site to use the broader setting.
 
 ## Enhanced video controls
 
