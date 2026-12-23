@@ -52,9 +52,10 @@ Enhanced controls are off globally by default. Choose **On**, **Off**, or **Inhe
 
 The global video selectors also cover Video.js and JW Player embeds. The global image defaults match classes containing `thumbnail` and the gallery markup below. Selector-based expansion still requires a link to a loadable image.
 
-| Gallery | Default image selector |
+| Gallery or image markup | Default image selector |
 | --- | --- |
 | FooGallery | `img.fg-image` |
+| WordPress attachment images | `img:is([class^="wp-image-"], [class*=" wp-image-"])` |
 | WordPress Gallery block | `.wp-block-gallery .wp-block-image a img` |
 | Legacy WordPress Gallery block | `.wp-block-gallery .blocks-gallery-item a img` |
 | Classic WordPress gallery and Elementor Basic Gallery | `.gallery-item .gallery-icon a img` |

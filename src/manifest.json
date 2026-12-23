@@ -1,47 +1,52 @@
 {
-  "manifest_version": 3,
-  "name": "Clean Media",
-  "version": "1.0.1",
-  "description": "Expand gallery thumbnails to full size and clean up bloated video controls.",
-  "icons": {
-    "16": "icons/clean-media-16.png",
-    "32": "icons/clean-media-32.png",
-    "48": "icons/clean-media-48.png",
-    "96": "icons/clean-media-96.png"
-  },
-  "browser_specific_settings": {
-    "gecko": {
-      "id": "clean-media@jakehpark",
-      "strict_min_version": "140.0",
-      "data_collection_permissions": { "required": ["none"] }
-    },
-    "gecko_android": {
-      "strict_min_version": "142.0"
-    }
-  },
-  "permissions": ["storage", "activeTab"],
-  "action": {
-    "default_title": "Clean Media",
-    "default_popup": "ui/popup.html",
-    "default_icon": {
-      "16": "icons/clean-media-16.png",
-      "32": "icons/clean-media-32.png"
-    }
-  },
-  "background": {
-    "scripts": ["shared/config.js", "background.js"]
-  },
-  "options_ui": {
-    "page": "ui/options.html",
-    "open_in_tab": true
-  },
-  "content_scripts": [
-    {
-      "matches": ["http://*/*", "https://*/*", "file:///*"],
-      "all_frames": true,
-      "css_origin": "user",
-      "css": ["content/media.css"],
-      "js": ["content/article-video.js", "content/video-sources.js", "content/enhanced-video-controls.js", "content/content.js"]
-    }
-  ]
+	"manifest_version": 3,
+	"name": "Clean Media",
+	"version": "1.0.2",
+	"description": "Expand gallery thumbnails to full size and clean up bloated video controls.",
+	"icons": {
+		"16": "icons/clean-media-16.png",
+		"32": "icons/clean-media-32.png",
+		"48": "icons/clean-media-48.png",
+		"96": "icons/clean-media-96.png"
+	},
+	"browser_specific_settings": {
+		"gecko": {
+			"id": "clean-media@jakehpark",
+			"strict_min_version": "140.0",
+			"data_collection_permissions": { "required": ["none"] }
+		},
+		"gecko_android": {
+			"strict_min_version": "142.0"
+		}
+	},
+	"permissions": ["storage", "activeTab"],
+	"action": {
+		"default_title": "Clean Media",
+		"default_popup": "ui/popup.html",
+		"default_icon": {
+			"16": "icons/clean-media-16.png",
+			"32": "icons/clean-media-32.png"
+		}
+	},
+	"background": {
+		"scripts": ["shared/config.js", "background.js"]
+	},
+	"options_ui": {
+		"page": "ui/options.html",
+		"open_in_tab": true
+	},
+	"content_scripts": [
+		{
+			"matches": ["http://*/*", "https://*/*", "file:///*"],
+			"all_frames": true,
+			"css_origin": "user",
+			"css": ["content/media.css"],
+			"js": [
+				"content/article-video.js",
+				"content/video-sources.js",
+				"content/enhanced-video-controls.js",
+				"content/content.js"
+			]
+		}
+	]
 }

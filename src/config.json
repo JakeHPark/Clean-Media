@@ -3,6 +3,7 @@
     "images": [
       "img[class*=\"thumbnail\"]",
       "img.fg-image",
+      "img:is([class^=\"wp-image-\"], [class*=\" wp-image-\"])",
       ".wp-block-gallery .wp-block-image a img",
       ".wp-block-gallery .blocks-gallery-item a img",
       ".gallery-item .gallery-icon a img",
