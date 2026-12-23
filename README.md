@@ -2,15 +2,7 @@
 
 Expand gallery thumbnails to full size and clean up bloated video controls.
 
-Clean Media is a Firefox extension for replacing linked thumbnails with the original image and using Firefox’s native video controls. You can customize its rules globally or per site, and disable it for any site from the toolbar.
-
-## Install and run
-
-1. Open `about:debugging#/runtime/this-firefox` in Firefox.
-2. Choose **Load Temporary Add-on** and select [`src/manifest.json`](src/manifest.json).
-3. Open Clean Media from the toolbar or Firefox’s Extensions menu. Pin it if you want it in the toolbar.
-
-A temporary installation lasts until Firefox restarts. Choose **Reload** in `about:debugging` after changing the source, then refresh the page you’re testing. Permanent installation in standard Firefox requires a Mozilla-signed package. [Firefox temporary installation guide](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/)
+Clean Media is a Firefox extension for replacing linked thumbnails with the original image and using Firefox’s native video controls. You can customise its rules globally or per site, and disable it for any site from the toolbar.
 
 ## Settings and backups
 
@@ -24,7 +16,7 @@ A temporary installation lasts until Firefox restarts. Choose **Reload** in `abo
 
 **URL replacements.** Rules operate on the full absolute HTTP(S) URL, including any query string or fragment. Clean Media tries the enclosing link first, then the image’s current source, `src`, and lazy-loading `data-src`. Replacements can use JavaScript regex capture groups such as `$1`. Enter the pattern without surrounding slashes and choose flags separately. Global rules run first, followed by matching site rules in configuration order. A site key refers to the page or frame hostname. The pattern can separately match the image host. If the rewritten image fails to load, Clean Media tries the normal linked-image rule.
 
-**Videos.** A video selector can match a whole player or the `video` element itself. For a wrapper, Clean Media hides surrounding controls and keeps sizing elements in place. For JW Player and Connatix, the site’s Play button stays available until the main video starts. Clean Media then hides the custom control layer while keeping the media layer intact. Site controls return during ads, unloading, or an error. [JW Player loading behavior](https://docs.jwplayer.com/platform/docs/player-ux)
+**Videos.** A video selector can match a whole player or the `video` element itself. For a wrapper, Clean Media hides surrounding controls and keeps sizing elements in place. For JW Player and Connatix, the site’s Play button stays available until the main video starts. Clean Media then hides the custom control layer while keeping the media layer intact. Site controls return during ads, unloading, or an error. Try it out on [New York Post](https://nypost.com/2026/12/22/us-news/trump-greets-new-israeli-pm-eisenkot-with-36-second-handshake-but-wont-budge-on-military-aid/)!
 
 ## Built-in integrations
 
