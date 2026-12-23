@@ -23,7 +23,7 @@ Clean Media is a Firefox extension for replacing linked thumbnails with the orig
 | Site or media host | Default behavior |
 | --- | --- |
 | **Blogger and Blogspot** | All `img` elements are eligible for linked-image expansion on `blogspot.com` and its subdomains. Clean Media also matches `img[src*="blogger.googleusercontent.com"]` on any site. |
-| **Wikimedia** | Rewrites `upload.wikimedia.org` thumbnail URLs to the original file and drops the query string and fragment. This also works for images embedded on other sites and links that point to a description page. [Wikimedia upload URL layout](https://www.mediawiki.org/wiki/Requests_for_comment/Media_file_request_counts) |
+| **Wikimedia** | Rewrites `upload.wikimedia.org` thumbnail URLs to the original file and drops the query string and fragment. This also works for images embedded on other sites and links that point to a description page. |
 | **Pixhost** | Rewrites `t2.pixhost.*/thumbs/…` to `https://img2.pixhost.cc/images/…` and preserves the rest of the URL. Also covers lazy-loaded images using `data-src`. |
 | **New York Post** | Cleans up JW Player and Connatix controls on `nypost.com` and its subdomains. If the article publishes a playable MP4 matching the embedded clip, Clean Media uses a single native player after the main video starts so seeking stays on the article clip. If the MP4 fails to load, the site player remains available. |
 
@@ -71,41 +71,3 @@ The import and export format is the same as the bundled config. For example:
   }
 }
 ```
-
-### Managed configuration
-
-To configure Clean Media externally on Linux, create `~/.mozilla/managed-storage/clean-media@jakehpark.json` with this structure. Replace `data.config` with your configuration or the contents of an exported backup.
-
-```json
-{
-  "name": "clean-media@jakehpark",
-  "description": "Clean Media configuration",
-  "type": "storage",
-  "data": {
-    "config": {
-      "global": {
-        "images": ["img[class*=\"thumbnail\"]"],
-        "videos": [".video-js"],
-        "rewrites": []
-      },
-      "sites": {}
-    }
-  }
-}
-```
-
-Managed configuration takes precedence over locally saved settings. Restart Firefox after editing the file. Administrators can also use Firefox’s `3rdparty.Extensions` policy with the same extension ID and a `config` key. [Firefox managed storage documentation](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/storage/managed)
-
-## Development
-
-With [`web-ext`](https://extensionworkshop.com/documentation/develop/getting-started-with-web-ext/) installed, run these commands from the repository root:
-
-```sh
-web-ext lint
-web-ext run
-web-ext build
-```
-
-[`web-ext-config.cjs`](web-ext-config.cjs) points `web-ext` at `src/` and writes the unsigned ZIP to `web-ext-artifacts/`. The background script and shared config code handle validation and storage. The `src/content/` scripts handle image promotion and video cleanup. The toolbar and settings pages live in `src/ui/`. Packaged icons live in `src/icons/`, with the editable source in [`assets/clean-media.svg`](assets/clean-media.svg).
-
-Clean Media stores settings in Firefox or reads the local managed file. It includes no telemetry. Its network requests are for linked or rewritten media and for checking eligible image targets.
