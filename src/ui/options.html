@@ -49,10 +49,10 @@
       </div>
       <fieldset id="rule-editor">
         <section class="card rule-group" aria-labelledby="images-title">
-          <h3 id="images-title">Image selectors</h3>
-          <p>Choose linked thumbnails to replace with full-size images.</p>
+          <h3 id="images-title">Image rules</h3>
+          <p>Choose linked thumbnails to replace with full-size images. The first matching rule sets how the surrounding wrapper can resize.</p>
           <div id="images" class="rule-list"></div>
-          <button type="button" class="add-rule" data-type="images">Add image selector</button>
+          <button type="button" class="add-rule" data-type="images">Add image rule</button>
         </section>
         <section class="card rule-group" aria-labelledby="videos-title">
           <h3 id="videos-title">Video settings</h3>
@@ -134,6 +134,34 @@
         <input type="text" spellcheck="false" required>
         <button type="button" class="remove-rule">Remove</button>
       </div>
+    </template>
+
+    <template id="image-row">
+      <fieldset class="image-row">
+        <legend></legend>
+        <label>
+          Image selector
+          <input name="selector" type="text" spellcheck="false" placeholder="img.preview" required>
+        </label>
+        <label>
+          Wrapper sizing
+          <select name="wrapper">
+            <option value="auto">Automatic</option>
+            <option value="match">Match a wrapper</option>
+            <option value="off">Off</option>
+          </select>
+        </label>
+        <label class="wrapper-selector" hidden>
+          Wrapper selector
+          <input name="wrapperSelector" type="text" spellcheck="false" placeholder=".wp-caption" disabled required>
+          <small>If no ancestor matches, use automatic sizing.</small>
+        </label>
+        <div class="row-actions">
+          <button type="button" class="move-up">Move up</button>
+          <button type="button" class="move-down">Move down</button>
+          <button type="button" class="remove-rule">Remove</button>
+        </div>
+      </fieldset>
     </template>
 
     <template id="rewrite-row">

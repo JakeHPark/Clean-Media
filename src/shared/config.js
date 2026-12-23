@@ -1,6 +1,5 @@
 const storageKey = "config";
-const selectorTypes = ["images", "videos"];
-const ruleTypes = [...selectorTypes, "rewrites"];
+const ruleTypes = ["images", "videos", "rewrites"];
 
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -110,24 +109,47 @@ function validateEnhancedVideoControls(value, path) {
   return result;
 }
 
+function validateImageRules(value, path) {
+  if (!Array.isArray(value)) {
+    throw new Error(path + " must be an array of image rules.");
+  }
+  return value.map((entry, index) => {
+    const name = path + "[" + index + "]";
+    const rule = typeof entry === "string" ? { selector: entry } : entry;
+    if (!isObject(rule) || Object.keys(rule).some((key) => !["selector", "wrapper"].includes(key))
+        || selectorError(rule.selector)) {
+      throw new Error(name + " must have a valid image selector.");
+    }
+    const wrapper = Object.hasOwn(rule, "wrapper") ? rule.wrapper : "auto";
+    if (wrapper === "auto" || wrapper === "off") {
+      return { selector: rule.selector.trim(), wrapper };
+    }
+    if (!isObject(wrapper) || Object.keys(wrapper).length !== 1 || selectorError(wrapper.selector)) {
+      throw new Error(name + '.wrapper must be "auto", "off", or an object with a valid wrapper selector.');
+    }
+    return { selector: rule.selector.trim(), wrapper: { selector: wrapper.selector.trim() } };
+  });
+}
+
 function validateRules(value, path, site = false) {
   const booleans = site ? ["preferVideoSources", "enabled"] : ["preferVideoSources"];
   const keys = [...ruleTypes, ...booleans, "enhancedVideoControls"];
   if (!isObject(value) || Object.keys(value).some((key) => !keys.includes(key))) {
     throw new Error(path + " contains an unknown setting or is not an object.");
   }
-  const result = Object.fromEntries(selectorTypes.map((type) => {
-    const selectors = Object.hasOwn(value, type) ? value[type] : [];
-    if (!Array.isArray(selectors)) {
-      throw new Error(path + "." + type + " must be an array of CSS selector strings.");
-    }
-    return [type, [...new Set(selectors.map((selector) => {
+  const videos = Object.hasOwn(value, "videos") ? value.videos : [];
+  if (!Array.isArray(videos)) {
+    throw new Error(path + ".videos must be an array of CSS selector strings.");
+  }
+  const result = {
+    images: validateImageRules(Object.hasOwn(value, "images") ? value.images : [], path + ".images"),
+    videos: [...new Set(videos.map((selector) => {
       if (selectorError(selector)) {
-        throw new Error(path + "." + type + " has an invalid CSS selector: " + selector);
+        throw new Error(path + ".videos has an invalid CSS selector: " + selector);
       }
       return selector.trim();
-    }))]];
-  }));
+    }))]
+  };
   if (Object.hasOwn(value, "rewrites")) {
     result.rewrites = validateRewrites(value.rewrites, path + ".rewrites");
   }
@@ -201,10 +223,13 @@ function isSiteEnabled(config, host) {
 }
 
 function rulesFor(config, hostname) {
-  const siteRules = matchingSites(config, hostname).map(([, rules]) => rules);
-  const scopes = [config.global, ...siteRules];
+  const sites = matchingSites(config, hostname);
+  const scopes = [config.global, ...sites.map(([, rules]) => rules)];
+  const imageScopes = sites.slice().sort(([a], [b]) => {
+    return Number(a.startsWith("*.")) - Number(b.startsWith("*.")) || b.length - a.length;
+  });
   return {
-    images: [...new Set(scopes.flatMap((rules) => rules.images))],
+    images: [...imageScopes.flatMap(([, rules]) => rules.images), ...config.global.images],
     videos: [...new Set(scopes.flatMap((rules) => rules.videos))],
     rewrites: scopes.flatMap((rules) => rules.rewrites ?? []),
     preferVideoSources: siteOverride(config, hostname, "preferVideoSources") ?? config.global.preferVideoSources ?? true,

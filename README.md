@@ -22,6 +22,22 @@ Clean Media is a Firefox extension for replacing linked thumbnails with the orig
 
 **Prefer child video sources.** This separate setting is on globally by default and applies to every `<video>` on enabled pages. When the video’s own `src` differs from the first compatible child `<source>`, Clean Media lets Firefox try the child sources in order and keeps the video’s original URL as a final fallback. Application-managed blob and object sources keep their existing selection. Use **Prefer child video sources** in global or site settings to turn this off, or choose **Inherit** for a site to use the broader setting.
 
+## Image wrapper sizing
+
+An image can still look thumbnail-sized when the page puts it inside a fixed-width box. **Wrapper sizing** controls how Clean Media resizes that box after the full-size image loads. The wrapper fits the image up to the width available in the page column. WordPress captions and figure captions wrap to fit under the image.
+
+Open **Edit site settings** from the toolbar, or use the gear icon to set a global rule. Under **Image rules**, edit an existing rule or choose **Add image rule**. Enter the thumbnail’s CSS selector in **Image selector**, then choose a **Wrapper sizing** mode.
+
+| Mode | When to use it |
+| --- | --- |
+| **Automatic** | Start here. Clean Media resizes simple boxes that contain the image and an optional caption. It stops at other content or page layout containers. |
+| **Match a wrapper** | Use this when a specific box is still too narrow. In **Wrapper selector**, enter a CSS selector for the box that contains the image, such as `.wp-caption`. Clean Media uses the nearest matching ancestor and falls back to Automatic when none matches. |
+| **Off** | Use this to keep the site’s surrounding layout. Clean Media still replaces the image URL when the linked image loads. |
+
+Choose **Save settings**, then refresh the page. The first matching image rule sets the wrapper mode. Clean Media checks exact-site rules first, then matching wildcards from most to least specific, then global rules. Use **Move up** to put a specific rule ahead of a broader one in the same list.
+
+The bundled WordPress attachment rule uses **Match a wrapper** with `.wp-caption`. If you already have a saved WordPress image rule, you can set those values on that rule.
+
 ## Enhanced video controls
 
 Enhanced controls apply to the **first video that matches your selector**, in page order. Enter `video` for the first video on the page, or use a selector like `.main-player video` to target a particular player. For embedded frames, the rule applies separately inside each frame. You can use these shortcuts alongside Firefox’s native controls.
@@ -55,7 +71,7 @@ The global video selectors also cover Video.js and JW Player embeds. The global 
 | Gallery or image markup | Default image selector |
 | --- | --- |
 | FooGallery | `img.fg-image` |
-| WordPress attachment images | `img:is([class^="wp-image-"], [class*=" wp-image-"])` |
+| WordPress attachment images | `img:is([class^="wp-image-"], [class*=" wp-image-"])` with the nearest `.wp-caption` wrapper, when present |
 | WordPress Gallery block | `.wp-block-gallery .wp-block-image a img` |
 | Legacy WordPress Gallery block | `.wp-block-gallery .blocks-gallery-item a img` |
 | Classic WordPress gallery and Elementor Basic Gallery | `.gallery-item .gallery-icon a img` |
@@ -73,14 +89,18 @@ The import and export format is the same as the bundled config. For example:
 ```json
 {
   "global": {
-    "images": ["img[class*=\"thumbnail\"]", "img.fg-image"],
+    "images": [
+      { "selector": "img:is([class^=\"wp-image-\"], [class*=\" wp-image-\"])", "wrapper": { "selector": ".wp-caption" } },
+      { "selector": "img[class*=\"thumbnail\"]" },
+      { "selector": "img.fg-image" }
+    ],
     "videos": [".video-js", ".jwplayer"],
     "preferVideoSources": true,
     "rewrites": []
   },
   "sites": {
     "example.org": {
-      "images": ["img.preview"],
+      "images": [{ "selector": "img.preview", "wrapper": "off" }],
       "videos": [".player-root"],
       "enhancedVideoControls": {
         "videoSelector": ".player-root video",
@@ -103,6 +123,8 @@ The import and export format is the same as the bundled config. For example:
   }
 }
 ```
+
+Each image rule contains a CSS `selector` and an optional `wrapper` setting. The JSON values corresponding to [the three wrapper modes](#image-wrapper-sizing) are `"auto"`, `{ "selector": ".your-wrapper" }`, and `"off"`. Omitting `wrapper` selects Automatic. Older backups that list image selectors as plain strings still import as Automatic, and exports use the object format.
 
 Configurations that omit `global.preferVideoSources` use the default value of `true`. To inherit this setting for a site, omit its `preferVideoSources` key. An exact site override wins over a wildcard, and the most specific matching wildcard wins over broader ones.
 

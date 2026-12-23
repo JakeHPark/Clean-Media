@@ -254,6 +254,7 @@ button:disabled {
   margin-block-start: 0.2rem;
 }
 
+.image-row,
 .rewrite-row {
   border: 1px solid var(--line);
   border-radius: 0.5rem;
@@ -262,6 +263,23 @@ button:disabled {
   margin: 0;
   min-inline-size: 0;
   padding: 0.65rem;
+}
+
+.wrapper-selector small {
+  display: block;
+  margin-block-start: 0.3rem;
+  color: var(--muted);
+  font-weight: normal;
+}
+
+@media (min-width: 34rem) {
+  .image-row {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+
+  .image-row > :is(.wrapper-selector, .row-actions) {
+    grid-column: 1 / -1;
+  }
 }
 
 .flag-list {

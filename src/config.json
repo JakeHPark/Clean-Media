@@ -1,17 +1,20 @@
 {
   "global": {
     "images": [
-      "img[class*=\"thumbnail\"]",
-      "img.fg-image",
-      "img:is([class^=\"wp-image-\"], [class*=\" wp-image-\"])",
-      ".wp-block-gallery .wp-block-image a img",
-      ".wp-block-gallery .blocks-gallery-item a img",
-      ".gallery-item .gallery-icon a img",
-      ".ngg-gallery-thumbnail a img",
-      ".woocommerce-product-gallery__image a img",
-      "a[data-pswp-width][data-pswp-height] img",
-      "a[data-fancybox] img",
-      "img[src*=\"blogger.googleusercontent.com\"]"
+      {
+        "selector": "img:is([class^=\"wp-image-\"], [class*=\" wp-image-\"])",
+        "wrapper": { "selector": ".wp-caption" }
+      },
+      { "selector": "img[class*=\"thumbnail\"]" },
+      { "selector": "img.fg-image" },
+      { "selector": ".wp-block-gallery .wp-block-image a img" },
+      { "selector": ".wp-block-gallery .blocks-gallery-item a img" },
+      { "selector": ".gallery-item .gallery-icon a img" },
+      { "selector": ".ngg-gallery-thumbnail a img" },
+      { "selector": ".woocommerce-product-gallery__image a img" },
+      { "selector": "a[data-pswp-width][data-pswp-height] img" },
+      { "selector": "a[data-fancybox] img" },
+      { "selector": "img[src*=\"blogger.googleusercontent.com\"]" }
     ],
     "videos": [".video-js", ".jwplayer", "jwplayer"],
     "preferVideoSources": true,
@@ -27,8 +30,8 @@
     ]
   },
   "sites": {
-    "blogspot.com": { "images": ["img"] },
-    "*.blogspot.com": { "images": ["img"] },
+    "blogspot.com": { "images": [{ "selector": "img" }] },
+    "*.blogspot.com": { "images": [{ "selector": "img" }] },
     "dotoritv.com": {
       "enhancedVideoControls": { "videoSelector": "video", "saveKey": "q:v" }
     },

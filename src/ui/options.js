@@ -29,7 +29,7 @@ function draftFor(host) {
   if (!drafts.has(host)) {
     const saved = host ? Object.hasOwn(config.sites, host) && config.sites[host] : config.global;
     const draft = {
-      images: [...(saved?.images ?? [])],
+      images: (saved?.images ?? []).map((rule) => ({ ...rule })),
       videos: [...(saved?.videos ?? [])],
       rewrites: (saved?.rewrites ?? []).map((rule) => ({ ...rule }))
     };
@@ -62,7 +62,7 @@ function renderScope(host) {
 
   document.querySelector("#scope-title").textContent = host || "Global rules";
   document.querySelector("#scope-help").textContent = host
-    ? "Selector lists and URL replacements add to the global rules. Video preferences can override them for this site."
+    ? "Image rules for this site are checked first. Video selectors and URL replacements add to the global rules."
     : "These rules apply to every enabled site.";
   saveStatus.textContent = "";
   preferVideoSources.options[0].hidden = !host;
@@ -121,19 +121,56 @@ function removeRule(type, index) {
   (nextRow?.querySelector("input") ?? document.querySelector('[data-type="' + type + '"]')).focus();
 }
 
-function selectorRow(type, items, index) {
+function videoRow(items, index) {
   const row = document.querySelector("#selector-row").content.firstElementChild.cloneNode(true);
   const input = row.querySelector("input");
-  input.id = type + "-" + index;
+  input.id = "videos-" + index;
   input.value = items[index];
-  input.placeholder = type === "images" ? "img.preview" : ".player-root";
+  input.placeholder = ".player-root";
   const label = row.querySelector("label");
   label.htmlFor = input.id;
-  label.textContent = (type === "images" ? "Image selector " : "Video selector ") + (index + 1);
+  label.textContent = "Video selector " + (index + 1);
   input.addEventListener("input", () => {
     items[index] = input.value;
     input.setCustomValidity(selectorError(input.value));
   });
+  return row;
+}
+
+function setRuleOrder(row, type, items, index) {
+  for (const [button, offset] of [[".move-up", -1], [".move-down", 1]]) {
+    const move = row.querySelector(button);
+    move.disabled = !items[index + offset];
+    move.addEventListener("click", () => {
+      const next = index + offset;
+      [items[index], items[next]] = [items[next], items[index]];
+      renderList(type);
+      document.querySelector("#" + type).children[next].querySelector("input").focus();
+    });
+  }
+}
+
+function imageRow(items, index) {
+  const row = document.querySelector("#image-row").content.firstElementChild.cloneNode(true);
+  const rule = items[index];
+  const selector = row.elements.selector;
+  const wrapper = row.elements.wrapper;
+  const wrapperSelector = row.elements.wrapperSelector;
+  row.querySelector("legend").textContent = "Image rule " + (index + 1);
+  selector.value = rule.selector;
+  wrapper.value = typeof rule.wrapper === "string" ? rule.wrapper : "match";
+  wrapperSelector.value = rule.wrapper?.selector ?? "";
+  function syncRule() {
+    const match = wrapper.value === "match";
+    wrapperSelector.disabled = wrapperSelector.closest("label").hidden = !match;
+    rule.selector = selector.value;
+    rule.wrapper = match ? { selector: wrapperSelector.value } : wrapper.value;
+    selector.setCustomValidity(selectorError(selector.value));
+    wrapperSelector.setCustomValidity(match ? selectorError(wrapperSelector.value) : "");
+  }
+  row.addEventListener("input", syncRule);
+  syncRule();
+  setRuleOrder(row, "images", items, index);
   return row;
 }
 
@@ -158,26 +195,19 @@ function rewriteRow(items, index) {
     pattern.setCustomValidity(patternError(rule.pattern, rule.flags));
   });
 
-  for (const [button, offset] of [[".move-up", -1], [".move-down", 1]]) {
-    const move = row.querySelector(button);
-    move.disabled = !items[index + offset];
-    move.addEventListener("click", () => {
-      const next = index + offset;
-      [items[index], items[next]] = [items[next], items[index]];
-      renderList("rewrites");
-      document.querySelector("#rewrites").children[next].querySelector('[name="pattern"]').focus();
-    });
-  }
+  setRuleOrder(row, "rewrites", items, index);
   return row;
 }
 
 function renderList(type) {
   const list = document.querySelector("#" + type);
   const items = draftFor(scope.value)[type];
+  const renderRow = { images: imageRow, videos: videoRow, rewrites: rewriteRow }[type];
   list.replaceChildren(...items.map((item, index) => {
-    const row = type === "rewrites" ? rewriteRow(items, index) : selectorRow(type, items, index);
+    const row = renderRow(items, index);
     const remove = row.querySelector(".remove-rule");
-    remove.setAttribute("aria-label", "Remove " + (type === "rewrites" ? "replacement" : type.slice(0, -1) + " selector") + " " + (index + 1));
+    const name = { images: "image rule", videos: "video selector", rewrites: "replacement" }[type];
+    remove.setAttribute("aria-label", "Remove " + name + " " + (index + 1));
     remove.addEventListener("click", () => removeRule(type, index));
     return row;
   }));
@@ -186,7 +216,8 @@ function renderList(type) {
 for (const button of document.querySelectorAll(".add-rule")) {
   button.addEventListener("click", () => {
     const { type } = button.dataset;
-    draftFor(scope.value)[type].push(type === "rewrites" ? { pattern: "", replacement: "" } : "");
+    const blank = { images: { selector: "", wrapper: "auto" }, videos: "", rewrites: { pattern: "", replacement: "" } };
+    draftFor(scope.value)[type].push(blank[type]);
     renderList(type);
     document.querySelector("#" + type).lastElementChild.querySelector("input").focus();
   });
@@ -229,11 +260,8 @@ form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const host = scope.value;
   const draft = draftFor(host);
-  for (const type of selectorTypes) {
-    const inputs = document.querySelectorAll("#" + type + " input");
-    for (const [index, input] of inputs.entries()) {
-      input.setCustomValidity(selectorError(draft[type][index]));
-    }
+  for (const [index, input] of document.querySelectorAll("#videos input").entries()) {
+    input.setCustomValidity(selectorError(draft.videos[index]));
   }
   const patterns = document.querySelectorAll('#rewrites [name="pattern"]');
   for (const [index, input] of patterns.entries()) {

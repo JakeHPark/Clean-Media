@@ -28,6 +28,20 @@ img[data-clean-media-image] {
   object-fit: contain !important;
 }
 
+[data-clean-media-image-wrapper] {
+  box-sizing: border-box !important;
+  width: fit-content !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+
+figure:is([data-clean-media-image-wrapper], [data-clean-media-gallery-item]) > figcaption,
+.wp-caption:is([data-clean-media-image-wrapper], [data-clean-media-gallery-item]) > .wp-caption-text {
+  /* Wrap captions to the image width without letting the text size the wrapper. */
+  contain: inline-size !important;
+  overflow-wrap: anywhere !important;
+}
+
 [data-clean-media-gallery] {
   /* Keep image widths out of the parent column's intrinsic sizing. */
   contain: inline-size !important;

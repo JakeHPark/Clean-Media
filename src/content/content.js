@@ -1,5 +1,6 @@
 (() => {
   const imageMarker = "data-clean-media-image";
+  const imageWrapperMarker = "data-clean-media-image-wrapper";
   const galleryMarker = "data-clean-media-gallery";
   const galleryItemMarker = "data-clean-media-gallery-item";
   const videoMarker = "data-clean-media-video";
@@ -17,6 +18,7 @@
   const guardedVideos = new WeakSet();
   const startedVideos = new WeakSet();
   const originalControls = new WeakMap();
+  let activeImageWrappers = new Set();
   let activeGalleries = new Set();
   let activeGalleryItems = new Set();
   let activeVideos = new Set();
@@ -57,12 +59,12 @@
     return current.href === url.href ? null : { href: current.href, knownImage: true };
   }
 
-  function imageTargets(img, selected, rewrites, previous) {
+  function imageTargets(img, matchedRule, rewrites, previous) {
     const link = img.closest("a[href]");
     const rawHref = link?.getAttribute("href").trim();
     const url = rawHref ? URL.parse(rawHref, link.baseURI) : null;
     const linkHref = url?.href;
-    const allowLinked = selected || (previous?.allowLinked && previous.linkHref === linkHref);
+    const rule = matchedRule ?? (previous?.linkHref === linkHref ? previous?.rule : undefined);
     const src = img.getAttribute("src");
     // Once promoted, match rules against the original sources instead of our replacement.
     const sources = previous?.ready && src === previous.href
@@ -92,11 +94,11 @@
         }
       }
     }
-    const linked = allowLinked ? linkedImage(url, link) : null;
+    const linked = rule ? linkedImage(url, link) : null;
     if (linked && !targets.has(linked.href)) {
       targets.set(linked.href, linked);
     }
-    return { targets: [...targets.values()], sources, allowLinked, linkHref, originalDataSrc, dataSrcHref };
+    return { targets: [...targets.values()], sources, rule, linkHref, originalDataSrc, dataSrcHref };
   }
 
   async function canLoadImage(img, target) {
@@ -176,29 +178,63 @@
     return [...element.childNodes].filter((child) => {
       if (child instanceof Element) {
         return child.localName !== "br"
-          && !(element.localName === "figure" && child.localName === "figcaption");
+          && !(element.localName === "figure" && child.localName === "figcaption")
+          && !(element.classList.contains("wp-caption") && child.classList.contains("wp-caption-text"));
       }
       return child.nodeType === Node.TEXT_NODE && child.textContent.trim() !== "";
     });
   }
 
-  function patchImageGalleries() {
+  function addImageWrappers(wrappers, start, setting) {
+    const matched = setting?.selector && start.parentElement?.closest(setting.selector);
+    if (matched && !matched.matches("html, body")) {
+      wrappers.add(matched);
+    }
+    for (let item = start; item.parentElement && item.parentElement !== matched; item = item.parentElement) {
+      const parent = item.parentElement;
+      if (!parent.matches(":is(div, figure, span):not([role]:not([role=figure], [role=presentation], [role=none]))")) {
+        break;
+      }
+      const children = galleryChildren(parent);
+      if (children.length !== 1 || children[0] !== item
+          || /flex|grid|table/.test(getComputedStyle(parent).display)) {
+        break;
+      }
+      const container = parent.parentElement;
+      if (container?.childElementCount > 1 && /flex|grid/.test(getComputedStyle(container).display)) {
+        break;
+      }
+      wrappers.add(parent);
+    }
+  }
+
+  function patchImageLayout() {
+    const wrappers = new Set();
     const candidates = new Map();
     for (const [img, state] of imageStates) {
+      const link = img.closest("a[href]");
+      const setting = state.rule?.wrapper;
+      const off = setting === "off";
+      const start = link ?? img.closest("picture") ?? img;
+      if (state.ready && !off && (link || state.rule)) {
+        addImageWrappers(wrappers, start, setting);
+      }
       const path = [];
-      for (let item = img.closest("a[href]"); item?.parentElement; item = item.parentElement) {
+      for (let item = link; item?.parentElement; item = item.parentElement) {
         const parent = item.parentElement;
+        if (parent.matches("html, body, main, article, aside, nav, header, footer")) {
+          break;
+        }
         path.push(item);
-        if (parent.childElementCount <= 2 && galleryChildren(parent).length === 1) {
+        if (galleryChildren(parent).length === 1) {
           continue;
         }
         if (!candidates.has(parent)) {
           candidates.set(parent, new Map());
         }
         const items = candidates.get(parent);
-        if (state.ready || !items.has(item)) {
-          items.set(item, { path, ready: state.ready });
-        }
+        const current = items.get(item);
+        items.set(item, { path, ready: state.ready || current?.ready, off: off || current?.off });
         break;
       }
     }
@@ -206,7 +242,7 @@
     const galleries = new Set();
     const galleryItems = new Set();
     for (const [parent, paths] of candidates) {
-      if (paths.size < 2 || !galleryChildren(parent).every((child) => paths.has(child))) {
+      if (paths.size < 2 || !galleryChildren(parent).every((child) => paths.has(child) && !paths.get(child).off)) {
         continue;
       }
       for (const { path, ready } of paths.values()) {
@@ -219,13 +255,15 @@
         }
       }
     }
+    updateMarkers(activeImageWrappers, wrappers, imageWrapperMarker);
     updateMarkers(activeGalleries, galleries, galleryMarker);
     updateMarkers(activeGalleryItems, galleryItems, galleryItemMarker);
+    activeImageWrappers = wrappers;
     activeGalleries = galleries;
     activeGalleryItems = galleryItems;
   }
 
-  function patchImages(selectors, rewrites, schedulePatch) {
+  function patchImages(rules, selectors, rewrites, schedulePatch) {
     for (const [img, state] of imageStates) {
       if (!img.isConnected) {
         restoreImage(img, state);
@@ -243,7 +281,8 @@
         continue;
       }
       const previous = imageStates.get(img);
-      const { targets, ...inputs } = imageTargets(img, selected.has(img), rewrites, previous);
+      const rule = selected.has(img) ? rules.find(({ selector }) => img.matches(selector)) : undefined;
+      const { targets, ...inputs } = imageTargets(img, rule, rewrites, previous);
       const targetKey = JSON.stringify(targets);
       if (previous?.targetKey === targetKey) {
         Object.assign(previous, inputs);
@@ -281,7 +320,7 @@
         }
       })();
     }
-    patchImageGalleries();
+    patchImageLayout();
   }
 
   function guardVideo(video) {
@@ -420,7 +459,7 @@
     if (!rules) {
       return;
     }
-    const imageSelectors = rules.images.join(", ");
+    const imageSelectors = rules.images.map(({ selector }) => selector).join(", ");
     const videoSelectors = rules.videos.join(", ");
     const rewrites = rules.rewrites.map(({ pattern, flags, replacement }) => ({
       pattern: new RegExp(pattern, flags),
@@ -438,7 +477,7 @@
         preferChildVideoSources();
       }
       if (imageSelectors || rewrites.length) {
-        patchImages(imageSelectors, rewrites, schedulePatch);
+        patchImages(rules.images, imageSelectors, rewrites, schedulePatch);
       }
       if (videoSelectors) {
         patchVideos(videoSelectors);
@@ -458,7 +497,7 @@
       }
     }
     const markers = new Set([
-      imageMarker, galleryMarker, galleryItemMarker, videoMarker, videoPathMarker, overlayMarker, playerChromeMarker
+      imageMarker, imageWrapperMarker, galleryMarker, galleryItemMarker, videoMarker, videoPathMarker, overlayMarker, playerChromeMarker
     ]);
     const observer = new MutationObserver((changes) => {
       if (changes.some(({ attributeName }) => !markers.has(attributeName))) {
