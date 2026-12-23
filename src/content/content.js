@@ -179,13 +179,14 @@
       if (child instanceof Element) {
         return child.localName !== "br"
           && !(element.localName === "figure" && child.localName === "figcaption")
-          && !(element.classList.contains("wp-caption") && child.classList.contains("wp-caption-text"));
+          && !(element.classList.contains("wp-caption") && child.classList.contains("wp-caption-text"))
+          && getComputedStyle(child).display !== "none";
       }
       return child.nodeType === Node.TEXT_NODE && child.textContent.trim() !== "";
     });
   }
 
-  function addImageWrappers(wrappers, start, setting) {
+  function addImageWrappers(wrappers, start, setting, layoutChildren) {
     const matched = setting?.selector && start.parentElement?.closest(setting.selector);
     if (matched && !matched.matches("html, body")) {
       wrappers.add(matched);
@@ -195,7 +196,7 @@
       if (!parent.matches(":is(div, figure, span):not([role]:not([role=figure], [role=presentation], [role=none]))")) {
         break;
       }
-      const children = galleryChildren(parent);
+      const children = layoutChildren(parent);
       if (children.length !== 1 || children[0] !== item
           || /flex|grid|table/.test(getComputedStyle(parent).display)) {
         break;
@@ -211,13 +212,21 @@
   function patchImageLayout() {
     const wrappers = new Set();
     const candidates = new Map();
+    const childrenByParent = new Map();
+    function layoutChildren(parent) {
+      if (!childrenByParent.has(parent)) {
+        childrenByParent.set(parent, galleryChildren(parent));
+      }
+      return childrenByParent.get(parent);
+    }
+
     for (const [img, state] of imageStates) {
       const link = img.closest("a[href]");
       const setting = state.rule?.wrapper;
       const off = setting === "off";
       const start = link ?? img.closest("picture") ?? img;
       if (state.ready && !off && (link || state.rule)) {
-        addImageWrappers(wrappers, start, setting);
+        addImageWrappers(wrappers, start, setting, layoutChildren);
       }
       const path = [];
       for (let item = link; item?.parentElement; item = item.parentElement) {
@@ -225,8 +234,12 @@
         if (parent.matches("html, body, main, article, aside, nav, header, footer")) {
           break;
         }
+        const children = layoutChildren(parent);
+        if (!children.includes(item)) {
+          break;
+        }
         path.push(item);
-        if (galleryChildren(parent).length === 1) {
+        if (children.length === 1) {
           continue;
         }
         if (!candidates.has(parent)) {
@@ -242,7 +255,7 @@
     const galleries = new Set();
     const galleryItems = new Set();
     for (const [parent, paths] of candidates) {
-      if (paths.size < 2 || !galleryChildren(parent).every((child) => paths.has(child) && !paths.get(child).off)) {
+      if (paths.size < 2 || !layoutChildren(parent).every((child) => paths.has(child) && !paths.get(child).off)) {
         continue;
       }
       for (const { path, ready } of paths.values()) {
@@ -505,6 +518,9 @@
       }
     });
     observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true });
+    if (imageSelectors || rewrites.length) {
+      window.addEventListener("resize", schedulePatch);
+    }
     if (videoSelectors) {
       for (const name of ["play", "playing", "pause", "loadedmetadata", "loadeddata", "waiting", "ended", "emptied", "error"]) {
         document.addEventListener(name, (event) => {
