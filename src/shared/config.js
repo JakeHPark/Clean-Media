@@ -188,6 +188,11 @@ function parseConfig(value) {
   return validateConfig(typeof value === "string" ? JSON.parse(value) : value);
 }
 
+async function readBundledConfig() {
+  const response = await fetch(browser.runtime.getURL("config.json"));
+  return validateConfig(await response.json());
+}
+
 async function readConfig() {
   const managed = await browser.storage.managed?.get(storageKey).catch(() => null);
   if (managed && Object.hasOwn(managed, storageKey)) {
@@ -201,8 +206,7 @@ async function readConfig() {
   if (Object.hasOwn(local, storageKey)) {
     return { config: parseConfig(local[storageKey]), managed: false };
   }
-  const response = await fetch(browser.runtime.getURL("config.json"));
-  return { config: validateConfig(await response.json()), managed: false };
+  return { config: await readBundledConfig(), managed: false };
 }
 
 function matchingSites(config, hostname) {

@@ -8,7 +8,8 @@ Clean Media is a Firefox extension for replacing linked thumbnails with the orig
 
 - Use the popup to enable or disable Clean Media on the current hostname. Changing the toggle reloads the current tab.
 - Choose **Edit site settings** for the current hostname or use the gear icon for global settings. The settings page also lets you add and edit other hostnames. CSS selectors and regular expressions are validated before saving. Refresh open pages after saving.
-- Open **Import or export settings** to download a plaintext JSON backup of all saved global and site rules, including site toggles. **Import JSON** validates the entire file before replacing the saved configuration. Export first if you want to keep a backup, and save any drafts you want included. Managed settings can be exported and are edited through their source file.
+- Open **Import, export, or reset settings** to download a plaintext JSON backup of all saved global and site rules, including site toggles. **Import JSON** validates the entire file before replacing the saved configuration. Export first if you want to keep a backup, and save any drafts you want included. Managed settings can be exported and are edited through their source file.
+- Choose **Reset to defaults…** and confirm to restore the bundled rules. This clears custom global and site settings, site toggles, and unsaved edits. Refresh open pages to apply the defaults.
 
 ![Screenshot](https://raw.githubusercontent.com/JakeHPark/Clean-Media/refs/heads/main/Screenshot.png)
 

@@ -12,6 +12,8 @@ const saveStatus = document.querySelector("#save-status");
 const configFile = document.querySelector("#config-file");
 const importButton = document.querySelector("#import-config");
 const exportButton = document.querySelector("#export-config");
+const resetButton = document.querySelector("#reset-config");
+const resetDialog = document.querySelector("#reset-confirmation");
 const transferStatus = document.querySelector("#transfer-status");
 const drafts = new Map();
 let config;
@@ -23,6 +25,7 @@ function setBusy(busy) {
   siteHost.disabled = busy;
   importButton.disabled = busy || managed;
   exportButton.disabled = busy;
+  resetButton.disabled = busy || managed;
 }
 
 function draftFor(host) {
@@ -325,6 +328,30 @@ exportButton.addEventListener("click", async () => {
   }
 });
 
+resetButton.addEventListener("click", () => {
+  resetDialog.returnValue = "";
+  resetDialog.showModal();
+});
+resetDialog.addEventListener("close", async () => {
+  if (resetDialog.returnValue !== "reset") {
+    return;
+  }
+  setBusy(true);
+  transferStatus.textContent = "";
+  try {
+    config = await browser.runtime.sendMessage({ type: "reset-media-config" });
+    drafts.clear();
+    siteHost.value = "";
+    siteHost.setCustomValidity("");
+    renderScope("");
+    transferStatus.textContent = "Defaults restored. Refresh open pages to apply the change.";
+  } catch (error) {
+    transferStatus.textContent = "Could not reset settings. " + error.message;
+  } finally {
+    setBusy(false);
+  }
+});
+
 async function start() {
   const result = await readConfig();
   if (result.error) {
@@ -349,6 +376,7 @@ async function start() {
   document.querySelector("#config-transfer").hidden = false;
   if (managed) {
     importButton.hidden = true;
+    resetButton.hidden = true;
     document.querySelector("#transfer-help").textContent = "Export downloads a copy of the managed settings.";
     status.textContent = "Managed by a Firefox configuration file. Edit the file and restart Firefox to apply changes.";
   }

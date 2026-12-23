@@ -87,6 +87,19 @@ h3 {
   display: none;
 }
 
+.reset-dialog {
+  width: min(100% - 2rem, 28rem);
+  color: var(--text);
+}
+
+.reset-dialog::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+
+.reset-dialog p {
+  margin-block: 0.5rem 1rem;
+}
+
 .scope-picker {
   margin-block-start: 1.2rem;
 }

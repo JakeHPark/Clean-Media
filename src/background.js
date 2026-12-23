@@ -1,17 +1,23 @@
 let pendingWrite = Promise.resolve();
 
-function updateConfig(change) {
+function queueConfigChange(change) {
   const write = pendingWrite.then(async () => {
     const { config, managed, error } = await readConfig();
     if (managed || !config) {
       throw new Error(error ?? "These settings are managed by a Firefox configuration file.");
     }
+    return change(config);
+  });
+  pendingWrite = write.catch(() => {});
+  return write;
+}
+
+function updateConfig(change) {
+  return queueConfigChange(async (config) => {
     const updated = change(config) ?? config;
     await browser.storage.local.set({ [storageKey]: JSON.stringify(updated, null, 2) + "\n" });
     return updated;
   });
-  pendingWrite = write.catch(() => {});
-  return write;
 }
 
 async function mediaRules(sender) {
@@ -39,6 +45,13 @@ browser.runtime.onMessage.addListener((message, sender) => {
   }
   if (message?.type === "import-media-config") {
     return updateConfig(() => parseConfig(message.json));
+  }
+  if (message?.type === "reset-media-config") {
+    return queueConfigChange(async () => {
+      const defaults = await readBundledConfig();
+      await browser.storage.local.remove(storageKey);
+      return defaults;
+    });
   }
   if (message?.type === "save-media-rules") {
     return updateConfig((config) => {
