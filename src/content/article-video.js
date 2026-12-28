@@ -123,6 +123,10 @@ async function useArticleVideo(article, clip, isCurrent, stillReady) {
   video.preload = "auto";
   video.controls = true;
   video.playsInline = true;
+  // Keep native control interactions from reaching the old player's delegated handlers.
+  for (const name of ["input", "change", "click", "pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend"]) {
+    video.addEventListener(name, (event) => event.stopPropagation());
+  }
   const loaded = waitForArticleMedia(video, "loadeddata");
   video.src = clip.url;
 
