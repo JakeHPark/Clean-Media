@@ -1,21 +1,9 @@
 const videoFeedbackMarker = "data-clean-media-video-feedback";
 
-function enhanceVideoControls({
-  videoSelector,
-  overlayParentSelector,
-  saveKey,
-  arrowSeekSeconds = 5,
-  jlSeekSeconds = 10,
-  volumeStep = 0.1
-}) {
-  const seeks = new Map([
-    ["arrowleft", -arrowSeekSeconds],
-    ["arrowright", arrowSeekSeconds],
-    ["j", -jlSeekSeconds],
-    ["l", jlSeekSeconds]
-  ]);
-  const keys = new Set([...seeks.keys(), "k", " ", "m", "arrowup", "arrowdown"]);
+function enhanceVideoControls() {
+  const keys = new Set(["arrowleft", "arrowright", "j", "l", "k", " ", "m", "arrowup", "arrowdown"]);
   let video;
+  let rule;
   let listeners;
   let positionKey;
   let lastSavedTime;
@@ -29,6 +17,7 @@ function enhanceVideoControls({
   }
 
   function showOverlay(message) {
+    const { overlayParentSelector } = rule.enhancedVideoControls;
     const fullscreen = document.fullscreenElement;
     const parent = fullscreen ?? (overlayParentSelector && document.querySelector(overlayParentSelector));
     const { left, top, width, height } = (parent || video).getBoundingClientRect();
@@ -48,6 +37,8 @@ function enhanceVideoControls({
   }
 
   function currentPositionKey() {
+    const { saveKey } = rule.enhancedVideoControls;
+    const videoSelector = rule.selector;
     if (saveKey?.startsWith("q:")) {
       const param = saveKey.slice(2).trim();
       const value = new URLSearchParams(location.search).get(param);
@@ -98,14 +89,14 @@ function enhanceVideoControls({
     }
   }
 
-  function refreshTarget() {
-    const target = Array.from(document.querySelectorAll(videoSelector)).find((node) => node instanceof HTMLVideoElement);
-    if (video === target) {
+  function refreshTarget(target, targetRule) {
+    if (video === target && rule === targetRule) {
       return;
     }
     listeners?.abort();
     hideOverlay();
     video = target;
+    rule = targetRule;
     positionKey = undefined;
     if (!video) {
       return;
@@ -128,16 +119,22 @@ function enhanceVideoControls({
           && (node.isContentEditable || node.matches("input, textarea, select, button, [role=textbox]")))) {
       return;
     }
-    refreshTarget();
-    if (!video) {
+    if (!video?.isConnected) {
       return;
     }
     event.preventDefault();
     event.stopImmediatePropagation();
     restorePosition();
 
-    if (seeks.has(key)) {
-      const delta = seeks.get(key);
+    const { arrowSeekSeconds = 5, jlSeekSeconds = 10, volumeStep = 0.1 } = rule.enhancedVideoControls;
+    const seeks = {
+      arrowleft: -arrowSeekSeconds,
+      arrowright: arrowSeekSeconds,
+      j: -jlSeekSeconds,
+      l: jlSeekSeconds
+    };
+    if (Object.hasOwn(seeks, key)) {
+      const delta = seeks[key];
       const max = Number.isFinite(video.duration) ? video.duration : Infinity;
       video.currentTime = Math.max(0, Math.min(max, video.currentTime + delta));
       showOverlay(`${delta < 0 ? "⏪" : "⏩"} ${Math.abs(delta)}s`);

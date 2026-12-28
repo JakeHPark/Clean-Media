@@ -1,5 +1,7 @@
 const storageKey = "config";
 const ruleTypes = ["images", "videos", "rewrites"];
+const videoToggleDefaults = { useNativeVideoControls: true, keepOriginalVideo: false, preferVideoSources: true };
+const publishedFileFields = ["clipIdSelector", "clipIdAttribute", "clipIdPattern", "fileUrlPattern"];
 
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -79,14 +81,14 @@ function playbackKeyError(value) {
     : "";
 }
 
-function validateEnhancedVideoControls(value, path) {
-  if (value === false) {
-    return false;
+function validateEnhancedVideoControls(value, path, legacy = false) {
+  if (value === false || (!legacy && value === true)) {
+    return value;
   }
-  const selectors = ["videoSelector", "overlayParentSelector"];
+  const selectors = legacy ? ["videoSelector", "overlayParentSelector"] : ["overlayParentSelector"];
   const steps = ["arrowSeekSeconds", "jlSeekSeconds", "volumeStep"];
   if (!isObject(value) || Object.keys(value).some((key) => ![...selectors, ...steps, "saveKey"].includes(key))) {
-    throw new Error(path + " must be false or an enhanced video controls object.");
+    throw new Error(path + " must be a boolean or an enhanced video controls object.");
   }
   const result = {};
   for (const key of selectors) {
@@ -137,30 +139,61 @@ function validateImageRules(value, path) {
   });
 }
 
+function validateVideoRules(videos, path) {
+  if (!Array.isArray(videos)) {
+    throw new Error(path + " must be an array of video rules.");
+  }
+  const selectors = ["selector", "hideControls", "leaveSiteControlsOnWhen"];
+  return videos.map((entry, index) => {
+    const rule = typeof entry === "string" ? { selector: entry } : entry;
+    const name = path + "[" + index + "]";
+    if (!isObject(rule) || Object.keys(rule).some((key) =>
+      ![...selectors, "publishedFile", "enhancedVideoControls", ...Object.keys(videoToggleDefaults)].includes(key))) {
+      throw new Error(name + " contains an unknown video setting.");
+    }
+    for (const key of Object.keys(videoToggleDefaults)) {
+      if (Object.hasOwn(rule, key) && typeof rule[key] !== "boolean") {
+        throw new Error(name + "." + key + " must be true or false.");
+      }
+    }
+    for (const key of selectors) {
+      if ((key === "selector" || Object.hasOwn(rule, key)) && selectorError(rule[key])) {
+        throw new Error(name + "." + key + " must be a valid CSS selector.");
+      }
+    }
+    if (Object.hasOwn(rule, "publishedFile")) {
+      const file = rule.publishedFile;
+      if (!isObject(file) || Object.keys(file).some((key) => !publishedFileFields.includes(key))
+          || selectorError(file.clipIdSelector)
+          || (Object.hasOwn(file, "clipIdAttribute") && (typeof file.clipIdAttribute !== "string" || !file.clipIdAttribute.trim()))
+          || [file.clipIdPattern, file.fileUrlPattern].some((pattern) => typeof pattern !== "string" || patternError(pattern))) {
+        throw new Error(name + ".publishedFile needs a valid clip ID selector and two regular expressions.");
+      }
+    }
+    const result = { ...rule, selector: rule.selector.trim() };
+    if (Object.hasOwn(rule, "enhancedVideoControls")) {
+      result.enhancedVideoControls = validateEnhancedVideoControls(rule.enhancedVideoControls, name + ".enhancedVideoControls");
+    }
+    return result;
+  });
+}
+
 function validateRules(value, path, site = false) {
-  const booleans = site ? ["preferVideoSources", "enabled"] : ["preferVideoSources"];
-  const keys = [...ruleTypes, ...booleans, "enhancedVideoControls"];
+  const booleans = [...Object.keys(videoToggleDefaults), ...(site ? ["enabled"] : [])];
+  // Ignore player profiles saved by the development build.
+  const keys = [...ruleTypes, ...booleans, "enhancedVideoControls", "videoProfiles"];
   if (!isObject(value) || Object.keys(value).some((key) => !keys.includes(key))) {
     throw new Error(path + " contains an unknown setting or is not an object.");
   }
-  const videos = Object.hasOwn(value, "videos") ? value.videos : [];
-  if (!Array.isArray(videos)) {
-    throw new Error(path + ".videos must be an array of CSS selector strings.");
-  }
   const result = {
     images: validateImageRules(Object.hasOwn(value, "images") ? value.images : [], path + ".images"),
-    videos: [...new Set(videos.map((selector) => {
-      if (selectorError(selector)) {
-        throw new Error(path + ".videos has an invalid CSS selector: " + selector);
-      }
-      return selector.trim();
-    }))]
+    videos: validateVideoRules(Object.hasOwn(value, "videos") ? value.videos : [], path + ".videos")
   };
   if (Object.hasOwn(value, "rewrites")) {
     result.rewrites = validateRewrites(value.rewrites, path + ".rewrites");
   }
   if (Object.hasOwn(value, "enhancedVideoControls")) {
-    result.enhancedVideoControls = validateEnhancedVideoControls(value.enhancedVideoControls, path + ".enhancedVideoControls");
+    result.enhancedVideoControls = validateEnhancedVideoControls(value.enhancedVideoControls, path + ".enhancedVideoControls", true);
   }
   for (const key of booleans) {
     if (Object.hasOwn(value, key)) {
@@ -174,7 +207,7 @@ function validateRules(value, path, site = false) {
 }
 
 function validateConfig(value) {
-  if (!isObject(value) || Object.keys(value).some((key) => key !== "global" && key !== "sites")) {
+  if (!isObject(value) || Object.keys(value).some((key) => !["global", "sites", "playerCompatibility"].includes(key))) {
     throw new Error("The configuration must be an object with global and/or sites rules.");
   }
   const global = validateRules(Object.hasOwn(value, "global") ? value.global : {}, "global");
@@ -190,27 +223,121 @@ function validateConfig(value) {
   };
 }
 
-function parseConfig(value) {
-  return validateConfig(typeof value === "string" ? JSON.parse(value) : value);
-}
-
 async function readBundledConfig() {
   const response = await fetch(browser.runtime.getURL("config.json"));
   return validateConfig(await response.json());
+}
+
+async function readSavedConfig(value) {
+  const saved = typeof value === "string" ? JSON.parse(value) : value;
+  const config = validateConfig(saved);
+  const defaults = await readBundledConfig();
+  function upgradeVideos(rules, original, bundled) {
+    const legacySelectors = new Set(original.videos?.filter((entry) => typeof entry === "string").map((entry) => entry.trim()));
+    rules.videos = rules.videos.map((rule) => {
+      const replacement = legacySelectors.has(rule.selector) && bundled.videos.find(({ selector }) => selector === rule.selector);
+      if (!replacement) return rule;
+      const upgraded = { ...replacement };
+      for (const key of Object.keys(videoToggleDefaults)) {
+        if (Object.hasOwn(rules, key)) delete upgraded[key];
+      }
+      return upgraded;
+    });
+  }
+  upgradeVideos(config.global, saved.global ?? {}, defaults.global);
+  const originalSites = Object.fromEntries(Object.entries(saved.sites ?? {}).map(([host, rules]) => [normalizeHostname(host), rules]));
+  for (const [host, rules] of Object.entries(config.sites)) {
+    const builtIn = [host, "*." + host].find((pattern) => Object.hasOwn(defaults.sites, pattern));
+    if (builtIn) {
+      upgradeVideos(rules, originalSites[host], defaults.sites[builtIn]);
+    }
+  }
+  migrateVideoToggles(config);
+  migrateEnhancedVideoControls(config);
+  return config;
+}
+
+function migrateEnhancedVideoControls(config) {
+  const sites = Object.entries(config.sites).sort(([a], [b]) =>
+    Number(b.startsWith("*.")) - Number(a.startsWith("*.")) || a.length - b.length);
+  for (const [host, scope] of [["", config.global], ...sites]) {
+    if (!Object.hasOwn(scope, "enhancedVideoControls")) continue;
+    const legacy = scope.enhancedVideoControls;
+    delete scope.enhancedVideoControls;
+    const hostname = host.replace(/^\*\./, "");
+    const inherited = host ? matchingSites(config, hostname)
+      .filter(([pattern]) => pattern.startsWith("*.") && pattern !== host)
+      .sort(([a], [b]) => b.length - a.length)
+      .flatMap(([, site]) => site.videos)
+      .concat(config.global.videos) : [];
+    if (legacy) {
+      const { videoSelector: selector, ...settings } = legacy;
+      const existing = scope.videos.find((rule) => rule.selector === selector);
+      if (existing) {
+        existing.enhancedVideoControls ??= settings;
+      } else {
+        const base = inherited.find((rule) => rule.selector === selector) ?? { selector, useNativeVideoControls: false };
+        scope.videos.push({ ...base, enhancedVideoControls: settings });
+      }
+    }
+    for (const rule of inherited) {
+      if (rule.enhancedVideoControls && !scope.videos.some(({ selector }) => selector === rule.selector)) {
+        scope.videos.push({ ...rule, enhancedVideoControls: false });
+      }
+    }
+  }
+}
+
+function migrateVideoToggles(config) {
+  const keys = Object.keys(videoToggleDefaults);
+  const scopes = [["", config.global], ...Object.entries(config.sites)];
+  if (!scopes.some(([, scope]) => keys.some((key) => Object.hasOwn(scope, key)))) return;
+  if (scopes.some(([, scope]) => Object.hasOwn(scope, "preferVideoSources"))
+      && !config.global.videos.some(({ selector }) => selector === "video")) {
+    config.global.videos.push({ selector: "video", useNativeVideoControls: false });
+  }
+  const upgrades = scopes.map(([host, scope]) => {
+    const localKeys = keys.filter((key) => Object.hasOwn(scope, key));
+    let videos = scope.videos;
+    if (host && localKeys.length) {
+      const firstMatch = new Map();
+      for (const rule of rulesFor(config, host).videos) {
+        if (!firstMatch.has(rule.selector)) firstMatch.set(rule.selector, rule);
+      }
+      videos = [...firstMatch.values()];
+    }
+    return videos.map((rule) => {
+      const ownRule = scope.videos.includes(rule);
+      const values = { ...rule };
+      for (const key of keys) {
+        if (Object.hasOwn(scope, key) && (!ownRule || !Object.hasOwn(rule, key))) {
+          values[key] = scope[key];
+        } else if (!Object.hasOwn(rule, key)) {
+          const legacy = siteOverride(config, host, key) ?? config.global[key];
+          if (legacy !== undefined) values[key] = legacy;
+        }
+      }
+      return values;
+    });
+  });
+  for (const [index, [, scope]] of scopes.entries()) {
+    scope.videos = upgrades[index];
+    for (const key of keys) delete scope[key];
+  }
 }
 
 async function readConfig() {
   const managed = await browser.storage.managed?.get(storageKey).catch(() => null);
   if (managed && Object.hasOwn(managed, storageKey)) {
     try {
-      return { config: parseConfig(managed[storageKey]), managed: true };
+      return { config: await readSavedConfig(managed[storageKey]), managed: true };
     } catch (error) {
       return { config: null, managed: true, error: error.message };
     }
   }
   const local = await browser.storage.local.get(storageKey);
   if (Object.hasOwn(local, storageKey)) {
-    return { config: parseConfig(local[storageKey]), managed: false };
+    return { config: await readSavedConfig(local[storageKey]), managed: false };
   }
   return { config: await readBundledConfig(), managed: false };
 }
@@ -218,7 +345,9 @@ async function readConfig() {
 function matchingSites(config, hostname) {
   const host = hostname.toLowerCase().replace(/\.$/, "");
   return Object.entries(config.sites)
-    .filter(([pattern]) => pattern.startsWith("*.") ? host.endsWith(pattern.slice(1)) : host === pattern);
+    .filter(([pattern]) => pattern.startsWith("*.")
+      ? host === pattern.slice(2) || host.endsWith(pattern.slice(1))
+      : host === pattern);
 }
 
 function siteOverride(config, host, key) {
@@ -240,9 +369,7 @@ function rulesFor(config, hostname) {
   });
   return {
     images: [...imageScopes.flatMap(([, rules]) => rules.images), ...config.global.images],
-    videos: [...new Set(scopes.flatMap((rules) => rules.videos))],
-    rewrites: scopes.flatMap((rules) => rules.rewrites ?? []),
-    preferVideoSources: siteOverride(config, hostname, "preferVideoSources") ?? config.global.preferVideoSources ?? true,
-    enhancedVideoControls: siteOverride(config, hostname, "enhancedVideoControls") ?? config.global.enhancedVideoControls ?? false
+    videos: [...imageScopes.flatMap(([, rules]) => rules.videos), ...config.global.videos],
+    rewrites: scopes.flatMap((rules) => rules.rewrites ?? [])
   };
 }

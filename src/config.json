@@ -16,8 +16,22 @@
       { "selector": "a[data-fancybox] img" },
       { "selector": "img[src*=\"blogger.googleusercontent.com\"]" }
     ],
-    "videos": [".video-js", ".jwplayer", "jwplayer"],
-    "preferVideoSources": true,
+    "videos": [
+      {
+        "selector": ".video-js"
+      },
+      {
+        "selector": ".jwplayer",
+        "hideControls": ".jw-controls, .jw-controlbar, .jw-display-container, .jw-title, .jw-rightclick",
+        "leaveSiteControlsOnWhen": ".jw-flag-ads, .jw-state-idle, .jw-state-error, .jw-state-complete, .jw-ads-view, .jw-ad-container"
+      },
+      {
+        "selector": "jwplayer",
+        "hideControls": ".jw-controls, .jw-controlbar, .jw-display-container, .jw-title, .jw-rightclick",
+        "leaveSiteControlsOnWhen": ".jw-flag-ads, .jw-state-idle, .jw-state-error, .jw-state-complete, .jw-ads-view, .jw-ad-container"
+      },
+      { "selector": "video", "useNativeVideoControls": false, "preferVideoSources": true }
+    ],
     "rewrites": [
       {
         "pattern": "^(https?://)(?:upload|thumb)\\.wikimedia\\.org(/[^/?#]+/[^/?#]+)/thumb/([0-9a-f]/[0-9a-f]{2}/[^/?#]+)/[^/?#]+(?:[?#].*)?$",
@@ -31,19 +45,32 @@
     ]
   },
   "sites": {
-    "blogspot.com": { "images": [{ "selector": "img" }] },
     "*.blogspot.com": { "images": [{ "selector": "img" }] },
-    "dotoritv.com": {
-      "enhancedVideoControls": { "videoSelector": "video", "saveKey": "q:v" }
-    },
     "*.dotoritv.com": {
-      "enhancedVideoControls": { "videoSelector": "video", "saveKey": "q:v" }
-    },
-    "nypost.com": {
-      "videos": [".nyp-video-player", ":has(> cnx-lit-ui-template):has(video)"]
+      "videos": [
+        { "selector": "video", "useNativeVideoControls": false, "enhancedVideoControls": { "saveKey": "q:v" } }
+      ]
     },
     "*.nypost.com": {
-      "videos": [".nyp-video-player", ":has(> cnx-lit-ui-template):has(video)"]
+      "videos": [
+        {
+          "selector": ".nyp-video-player",
+          "keepOriginalVideo": true,
+          "hideControls": ".jw-controls, .jw-controlbar, .jw-display-container, .jw-title, .jw-rightclick, cnx-lit-ui-template",
+          "leaveSiteControlsOnWhen": ".jw-flag-ads, .jw-state-idle, .jw-state-error, .jw-state-complete, .cnx-in-ad, .cnx-in-ad-container, .jw-ads-view, .jw-ad-container, .cnx-ad-container, .cnx-ad-slot",
+          "publishedFile": {
+            "clipIdSelector": "[id^=\"jw-player-\"]",
+            "clipIdPattern": "^jw-player-[a-zA-Z0-9]+-([a-zA-Z0-9]+)-[a-zA-Z0-9]+$",
+            "fileUrlPattern": "^https://cdn\\.jwplayer\\.com/videos/([a-zA-Z0-9]+)-[a-zA-Z0-9]+\\.mp4(?:[?#].*)?$"
+          }
+        },
+        {
+          "selector": ":has(> cnx-lit-ui-template):has(video)",
+          "keepOriginalVideo": true,
+          "hideControls": "cnx-lit-ui-template",
+          "leaveSiteControlsOnWhen": ".cnx-in-ad, .cnx-in-ad-container, .cnx-ad-container, .cnx-ad-slot"
+        }
+      ]
     }
   }
 }

@@ -15,9 +15,13 @@ Clean Media is a Firefox extension for replacing linked thumbnails with the orig
 
 ## What Clean Media changes
 
-**Images.** For matching thumbnails, Clean Media checks the enclosing link and replaces the image source if that target loads as an image. It also clears competing responsive sources and lets large images scale to fit the page column. Gallery items wrap when there is too little room to sit side by side.
+### Images
 
-**URL replacements.** Rules operate on the full absolute HTTP(S) URL, including any query string or fragment. Clean Media tries the enclosing link first, then the image’s current source, `src`, and lazy-loading `data-src`. Replacements can use JavaScript regex capture groups such as `$1`. Enter the pattern without surrounding slashes and choose flags separately. Global rules run first, followed by matching site rules in configuration order. A site key refers to the page or frame hostname. The pattern can separately match the image host. If the rewritten image fails to load, Clean Media tries the normal linked-image rule.
+For matching thumbnails, Clean Media checks the enclosing link and replaces the image source if that target loads as an image. It also clears competing responsive sources and lets large images scale to fit the page column. Gallery items wrap when there is too little room to sit side by side.
+
+### URL replacements
+
+Rules operate on the full absolute HTTP(S) URL, including any query string or fragment. Clean Media tries the enclosing link first, then the image’s current source, `src`, and lazy-loading `data-src`. Replacements can use JavaScript regex capture groups such as `$1`. Enter the pattern without surrounding slashes and choose flags separately. Global rules run first, followed by matching site rules in configuration order. A site key refers to the page or frame hostname. The pattern can separately match the image host. If the rewritten image fails to load, Clean Media tries the normal linked-image rule.
 
 ![Screenshot 2](https://raw.githubusercontent.com/JakeHPark/Clean-Media/refs/heads/main/Screenshot%202.png)
 
@@ -27,9 +31,35 @@ Use **Skip images matching** to exclude images from an individual replacement. E
 
 For lazy-loaded images, Clean Media tries the replacement as you approach the image while scrolling. In Wikimedia galleries, expanded images get their own rows while other tiles are still thumbnail-sized.
 
-**Videos.** A video selector can match a whole player or the `video` element itself. For a wrapper, Clean Media hides surrounding controls and keeps sizing elements in place. For JW Player and Connatix, the site’s Play button stays available until the main video starts. Clean Media then hides the custom control layer while keeping the media layer intact. Site controls return during ads, unloading, or an error. Try it out on [New York Post](https://nypost.com/2026/12/22/us-news/trump-greets-new-israeli-pm-eisenkot-with-36-second-handshake-but-wont-budge-on-military-aid/)!
+### Video settings
 
-**Prefer child video sources.** This separate setting is on globally by default and applies to every `<video>` on enabled pages. When the video’s own `src` differs from the first compatible child `<source>`, Clean Media lets Firefox try the child sources in order and keeps the video’s original URL as a final fallback. Application-managed blob and object sources keep their existing selection. Use **Prefer child video sources** in global or site settings to turn this off, or choose **Inherit** for a site to use the broader setting.
+Under **Video settings**, choose **Add video rule** and enter a CSS selector for the player or the `video` element. Use **Edit site settings** to target one site, or the gear icon for global rules. Each rule has four switches.
+
+| Setting | What it does |
+| --- | --- |
+| **Use Firefox video controls** | Removes the site’s custom controls, shows Firefox’s built-in video controls, and restores Firefox’s right-click menu on the video. On supported players, the site controls stay available until playback starts and return during ads, loading, or errors. |
+| **Keep playing the same clip** | Helps when a site switches videos midway through playback or when you skip ahead. Clean Media opens a separate Firefox player if it can load the same clip. Enabled by default for New York Post. |
+| **Prefer child video source** | Tries the video’s nested sources first when a site plays an ad from its main URL. The main URL remains a fallback. Enabled by default for all videos on enabled pages. |
+| **Enhanced video controls** | Adds keyboard shortcuts and remembers your playback position on the first video the rule matches. Enabled by default for DotoriTV. |
+
+The first matching video rule wins. Exact-site rules come first, then matching wildcard rules from most to least specific, then global rules. Choose **Save settings** and refresh the page to apply changes.
+
+#### Advanced
+
+**Advanced** appears when **Use Firefox video controls** or **Enhanced video controls** is on. With Firefox controls enabled, **Hide these site controls** takes a CSS selector for the control elements. **Leave site controls on when** takes a selector for a player state such as loading or a container with a separate playing ad.
+
+**Keep playing the same clip** tries the current video source first. The optional published-file fields help Clean Media find the same clip when the current source can’t play independently. If an ad or loading state interrupts the switch, Clean Media retries when playback is ready again. If neither source works, the site player stays available.
+
+For example, suppose the player contains `<div data-video-id="episode-abc123">` and the page lists `https://media.example/abc123.mp4` as the video file.
+
+| Field | Example |
+| --- | --- |
+| Which element contains the video ID? | `[data-video-id]` finds the element inside the player. |
+| Which attribute should Clean Media read? | `data-video-id` reads the value `episode-abc123`. |
+| Pattern for the attribute’s value | `^episode-(.+)$` captures `abc123` from that value. |
+| Pattern for the published file URL | `^https://media\.example/([a-z0-9]+)\.mp4$` captures `abc123` from the full URL. |
+
+Clean Media uses the published file only when both patterns capture the same ID. Leave these fields blank if the current video source works.
 
 ## Image wrapper sizing
 
@@ -49,7 +79,7 @@ The bundled WordPress attachment rule uses **Match a wrapper** with `.wp-caption
 
 ## Enhanced video controls
 
-Enhanced controls apply to the **first video that matches your selector**, in page order. Enter `video` for the first video on the page, or use a selector like `.main-player video` to target a particular player. For embedded frames, the rule applies separately inside each frame. You can use these shortcuts alongside Firefox’s native controls.
+Turn on **Enhanced video controls** in a video rule. The shortcuts and playback memory apply to the **first video the rule matches**, in page order. Enter `video` to target the first video, or use a selector like `.main-player` to target a particular player. If several rules qualify, the first one in rule order with enhanced controls enabled and a matching video gets the shortcuts. This works separately in each embedded frame and alongside Firefox’s native controls.
 
 | Shortcut | What it does |
 | --- | --- |
@@ -59,11 +89,11 @@ Enhanced controls apply to the **first video that matches your selector**, in pa
 | Up and down arrows | Raise or lower volume by 10 percentage points |
 | M | Mute or unmute |
 
-**Shortcut steps and playback memory** lets you change the jump times and volume step. Seek, volume, and mute shortcuts briefly show feedback over the video. Use **Where to show shortcut feedback** to center the message over another element, such as the whole player.
+When the switch is on, open **Advanced** in the same rule and look for **Enhanced control settings** to change the jump times, volume step, and playback memory. Seek, volume, and mute shortcuts briefly show feedback over the video. Use **Where to show shortcut feedback** to center the message over another element, such as the whole player.
 
 Clean Media remembers where you stopped using the site’s local storage in Firefox. By default, it uses the page and video addresses to tell clips apart. If the page address uses a video ID, such as `?v=123`, enter `q:v` under **How to remember playback positions** to remember each ID separately. If the parameter is missing, Clean Media uses the page and video addresses. A plain name shares one saved position across videos on that site configured with that name. Playback positions stay in Firefox and are separate from settings backups.
 
-Enhanced controls are off globally by default. Choose **On**, **Off**, or **Inherit** from the site settings. **Inherit** uses the closest matching wildcard setting, then the global setting.
+Enhanced controls are off in the bundled global rules. To use them on one site, enable them in a site rule. To use them on many sites, enable them in a global rule.
 
 ## Built-in integrations
 
@@ -91,7 +121,7 @@ The global video selectors also cover Video.js and JW Player embeds. The global 
 
 ## Configuration format
 
-The [bundled defaults](src/config.json) apply when there is no saved or managed configuration. Site rules add to global rules. Use a hostname such as `example.org` or a wildcard such as `*.example.org` for subdomains. An exact site’s enable/disable toggle takes precedence over a matching wildcard toggle.
+The [bundled defaults](src/config.json) apply when there is no saved or managed configuration. Site rules add to global rules. Use a hostname such as `example.org` for that host alone or `*.example.org` for the root domain and all its subdomains. An exact site’s enable/disable toggle takes precedence over a matching wildcard toggle.
 
 The import and export format is the same as the bundled config. For example:
 
@@ -103,18 +133,24 @@ The import and export format is the same as the bundled config. For example:
       { "selector": "img[class*=\"thumbnail\"]" },
       { "selector": "img.fg-image" }
     ],
-    "videos": [".video-js", ".jwplayer"],
-    "preferVideoSources": true,
+    "videos": [
+      { "selector": ".video-js" },
+      { "selector": ".jwplayer" },
+      { "selector": "video", "useNativeVideoControls": false, "preferVideoSources": true }
+    ],
     "rewrites": []
   },
   "sites": {
     "example.org": {
       "images": [{ "selector": "img.preview", "wrapper": "off" }],
-      "videos": [".player-root"],
-      "enhancedVideoControls": {
-        "videoSelector": ".player-root video",
-        "saveKey": "q:v"
-      },
+      "videos": [{
+        "selector": ".player-root",
+        "useNativeVideoControls": true,
+        "keepOriginalVideo": false,
+        "hideControls": ".player-buttons",
+        "leaveSiteControlsOnWhen": ".loading, .advertisement",
+        "enhancedVideoControls": { "saveKey": "q:v" }
+      }],
       "rewrites": [
         {
           "pattern": "^https://images\\.example\\.org/thumbs/(.+)\\.jpg$",
@@ -129,7 +165,7 @@ The import and export format is the same as the bundled config. For example:
       "enabled": false
     },
     "player.example.org": {
-      "preferVideoSources": false
+      "videos": [{ "selector": "video", "useNativeVideoControls": false, "preferVideoSources": false }]
     }
   }
 }
@@ -139,6 +175,8 @@ Each image rule contains a CSS `selector` and an optional `wrapper` setting. The
 
 URL replacement rules accept an optional boolean `resizeWrapper`, which defaults to `true`, and an optional CSS `excludeSelector`, which defaults to no exclusions.
 
-Configurations that omit `global.preferVideoSources` use the default value of `true`. To inherit this setting for a site, omit its `preferVideoSources` key. An exact site override wins over a wildcard, and the most specific matching wildcard wins over broader ones.
+Each video rule can set `useNativeVideoControls` (defaults to `true`), `keepOriginalVideo` (defaults to `false`), and `preferVideoSources` (defaults to `true`). The first matching rule wins. Exact-site rules come first, followed by wildcard rules from most to least specific, then global rules. The bundled catch-all `video` rule prefers nested sources while leaving the controls on otherwise unmatched videos alone. Older backups with video toggles at the site or global level are upgraded on import.
 
-`enhancedVideoControls` takes a settings object to turn it on, or `false` to turn it off. Omit it from a site to inherit the broader setting. An object replaces the broader enhanced controls settings for that site. Only `videoSelector` is required. The optional fields are `overlayParentSelector`, `saveKey`, `arrowSeekSeconds` (default `5`), `jlSeekSeconds` (default `10`), and `volumeStep` (default `0.1`, or 10 percentage points).
+A video rule requires `selector` and accepts optional `hideControls` and `leaveSiteControlsOnWhen` selectors. The optional `publishedFile` fallback uses `clipIdSelector`, `clipIdAttribute` (defaults to `id`), `clipIdPattern`, and `fileUrlPattern`. The first capture group of both patterns must identify the same clip. Older backups with string video selectors still load.
+
+`enhancedVideoControls` is an optional video rule setting. Use `true` for the built-in shortcut steps and playback memory, or provide an object with any of `overlayParentSelector`, `saveKey`, `arrowSeekSeconds` (default `5`), `jlSeekSeconds` (default `10`), and `volumeStep` (default `0.1`, or 10 percentage points). Use `false` or omit it to turn it off for that rule. Older backups with a separate enhanced-controls setting are upgraded on import.

@@ -6,13 +6,8 @@
   const videoMarker = "data-clean-media-video";
   const videoPathMarker = "data-clean-media-video-path";
   const overlayMarker = "data-clean-media-overlay";
-  const playerChromeMarker = "data-clean-media-player-chrome";
-  const jwPlayers = ".jwplayer, jwplayer";
-  const managedPlayers = jwPlayers + ", .nyp-video-player, :has(> cnx-lit-ui-template)";
-  const playerChrome = ".jw-controls, .jw-controlbar, .jw-display-container, .jw-title, .jw-rightclick, cnx-lit-ui-template";
-  const auxiliaryMedia = ":is(.jw-ads-view, .jw-ad-container, .cnx-ad-container, .cnx-ad-slot)";
-  const connatixAdState = ".cnx-in-ad, .cnx-in-ad-container";
-  const playbackLayers = "video, audio, iframe, .jw-media, " + auxiliaryMedia;
+  const playerControlsMarker = "data-clean-media-player-controls";
+  const playbackElements = "video, audio, iframe, object, embed";
   const imageExtension = /\.(?:apng|avif|bmp|cur|gif|ico|jfif|jpe?g|jxl|png|svgz?|webp)$/i;
   const maxConcurrentImageProbes = 4;
   const imageStates = new Map();
@@ -28,7 +23,7 @@
   let activeVideos = new Set();
   let activeVideoPaths = new Set();
   let hiddenOverlays = new Set();
-  let hiddenPlayerChrome = new Set();
+  let hiddenPlayerControls = new Set();
 
   function linkedImage(url, link) {
     if (!url || !link) {
@@ -408,82 +403,101 @@
     }
   }
 
-  function managedPlayerFor(element) {
-    return element.closest(jwPlayers) ?? element.closest(managedPlayers);
-  }
-
-  function canStripVideo(video, player) {
+  function canStripVideo(video, root, rule) {
     if (video.error) {
       return false;
     }
     const hasFrame = video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA;
     const started = startedVideos.has(video) || video.played.length > 0 || (!video.paused && hasFrame);
-    if (player) {
-      // Leave loading, playback transitions, and auxiliary media to the managed player.
-      if (!started || !hasFrame || !video.videoWidth || video.ended
-          || video.closest(auxiliaryMedia + ", " + connatixAdState)
-          || player.matches(".jw-flag-ads, .jw-state-idle, .jw-state-error, .jw-state-complete")) {
+    const hold = rule.leaveSiteControlsOnWhen;
+    if (hold || rule.hideControls) {
+      if (!started || !hasFrame || !video.videoWidth || video.ended || (hold && video.closest(hold))) {
         return false;
       }
-      const container = video.closest(".nyp-video-player") ?? player;
-      const auxiliaries = container.querySelectorAll(auxiliaryMedia + " video, video" + auxiliaryMedia);
-      return ![...auxiliaries].some((media) => !media.paused && !media.ended);
+      return !hold || ![...root.querySelectorAll("video, audio")].some((media) =>
+        media !== video && !media.paused && !media.ended && media.closest(hold));
     }
     return started || Boolean(video.currentSrc || video.srcObject || video.getAttribute("src")?.trim()
       || video.querySelector('source[src]:not([src=""])'));
   }
 
-  function patchPlayerChrome(scopes) {
-    const chrome = new Set();
-    for (const scope of scopes) {
-      for (const element of scope.querySelectorAll(playerChrome)) {
-        const owner = managedPlayerFor(element);
-        if ((owner !== scope && scope.contains(owner))
-            || element.querySelector(playbackLayers) || element.shadowRoot?.querySelector(playbackLayers)) {
+  function patchPlayerControls(scopes) {
+    const controls = new Set();
+    for (const [root, rule] of scopes) {
+      for (const element of root.querySelectorAll(rule.hideControls)) {
+        if (element.matches(playbackElements) || element.querySelector(playbackElements)
+            || element.shadowRoot?.querySelector(playbackElements)) {
           continue;
         }
-        chrome.add(element);
+        controls.add(element);
       }
     }
-    updateMarkers(hiddenPlayerChrome, chrome, playerChromeMarker);
-    hiddenPlayerChrome = chrome;
+    updateMarkers(hiddenPlayerControls, controls, playerControlsMarker);
+    hiddenPlayerControls = controls;
   }
 
-  function patchVideos(selectors) {
+  function patchVideos({ videos: rules }, schedulePatch, refreshEnhancedVideo) {
     const videos = new Set();
     const paths = new Set();
     const keep = new Set();
     const overlays = new Set();
-    const managedScopes = new Set();
-    for (const target of document.querySelectorAll(selectors)) {
-      const article = articlePlayerFor(target);
-      if (article?.video) {
-        continue;
-      }
-      const players = target instanceof HTMLVideoElement ? [target] : target.querySelectorAll("video");
-      for (const video of players) {
-        const player = managedPlayerFor(video);
-        const ready = canStripVideo(video, player);
-        if (ready) {
-          videos.add(video);
-          if (article) {
-            void useArticleVideo(article, video);
+    const scopes = new Map();
+    const seen = new Set();
+    let enhancedVideo;
+    let enhancedRule;
+    for (const rule of rules) {
+      for (const target of document.querySelectorAll(rule.selector)) {
+        const direct = target instanceof HTMLVideoElement;
+        const root = direct ? target.parentElement : target;
+        if (!root) {
+          continue;
+        }
+        const article = hasArticleVideo(root) && articlePlayers.get(root);
+        const players = direct ? [target] : target.querySelectorAll("video");
+        for (const video of players) {
+          const replacement = article?.original === video && article.video;
+          if (seen.has(video) || (!replacement && (
+            article || video.hasAttribute(articleVideoMarker) || video.closest("[" + articleEmbedMarker + "]")
+          ))) {
+            continue;
           }
-        }
-        if (player && ready && target !== video) {
-          managedScopes.add(target.contains(player) ? player : target);
-        }
-        for (let child = video; child !== target; child = child.parentElement) {
-          keep.add(child);
-          if (ready && !player) {
-            paths.add(child.parentElement);
+          seen.add(video);
+          if (!enhancedVideo && rule.enhancedVideoControls) {
+            enhancedVideo = replacement || video;
+            enhancedRule = rule;
+          }
+          if (replacement) {
+            continue;
+          }
+          if (rule.preferVideoSources !== false && video.matches("video[src]:has(> source[src])")) {
+            preferChildVideoSource(video);
+          }
+          const ready = canStripVideo(video, root, rule);
+          if (ready && rule.keepOriginalVideo) {
+            tryArticleVideo(root, rule.publishedFile, video, () => canStripVideo(video, root, rule), schedulePatch);
+          }
+          if (rule.useNativeVideoControls === false) {
+            continue;
+          }
+          if (ready) {
+            videos.add(video);
+            if (rule.hideControls) {
+              scopes.set(root, rule);
+            }
+          }
+          for (let child = video; child !== target; child = child.parentElement) {
+            keep.add(child);
+            if (ready && !rule.hideControls && !rule.leaveSiteControlsOnWhen) {
+              paths.add(child.parentElement);
+            }
           }
         }
       }
     }
     for (const parent of paths) {
       for (const sibling of parent.children) {
-        if (!keep.has(sibling) && !videos.has(sibling) && !sibling.hasAttribute(videoFeedbackMarker)) {
+        if (!keep.has(sibling) && !videos.has(sibling) && !sibling.hasAttribute(videoFeedbackMarker)
+            && !sibling.matches(playbackElements) && !sibling.querySelector(playbackElements)) {
           overlays.add(sibling);
         }
       }
@@ -491,7 +505,7 @@
     updateMarkers(activeVideos, videos, videoMarker);
     updateMarkers(activeVideoPaths, paths, videoPathMarker);
     updateMarkers(hiddenOverlays, overlays, overlayMarker);
-    patchPlayerChrome(managedScopes);
+    patchPlayerControls(scopes);
     for (const video of activeVideos) {
       if (!videos.has(video) && !originalControls.get(video) && video.controls) {
         video.controls = false;
@@ -509,6 +523,7 @@
     activeVideos = videos;
     activeVideoPaths = paths;
     hiddenOverlays = overlays;
+    refreshEnhancedVideo?.(enhancedVideo, enhancedRule);
   }
 
   async function start() {
@@ -517,32 +532,28 @@
       return;
     }
     const imageSelectors = rules.images.map(({ selector }) => selector).join(", ");
-    const videoSelectors = rules.videos.join(", ");
+    const hasVideoRules = rules.videos.some((rule) =>
+      rule.useNativeVideoControls !== false || rule.keepOriginalVideo
+      || rule.preferVideoSources !== false || rule.enhancedVideoControls);
     const rewrites = rules.rewrites.map(({ pattern, flags, replacement, resizeWrapper = true, excludeSelector }) => ({
       pattern: new RegExp(pattern, flags),
       replacement,
       resizeWrapper,
       excludeSelector
     }));
-    if (!imageSelectors && !videoSelectors && !rewrites.length && !rules.preferVideoSources && !rules.enhancedVideoControls) {
+    if (!imageSelectors && !hasVideoRules && !rewrites.length) {
       return;
     }
-    const refreshEnhancedVideo = rules.enhancedVideoControls && enhanceVideoControls(rules.enhancedVideoControls);
+    const refreshEnhancedVideo = rules.videos.some((rule) => rule.enhancedVideoControls) ? enhanceVideoControls() : null;
 
     let scheduled = false;
     function patch() {
       scheduled = false;
-      if (rules.preferVideoSources) {
-        preferChildVideoSources();
-      }
       if (imageSelectors || rewrites.length) {
         patchImages(rules.images, imageSelectors, rewrites, schedulePatch);
       }
-      if (videoSelectors) {
-        patchVideos(videoSelectors);
-      }
-      if (refreshEnhancedVideo) {
-        refreshEnhancedVideo();
+      if (hasVideoRules) {
+        patchVideos(rules, schedulePatch, refreshEnhancedVideo);
       }
     }
     function schedulePatch() {
@@ -556,7 +567,8 @@
       }
     }
     const markers = new Set([
-      imageMarker, imageWrapperMarker, galleryMarker, galleryItemMarker, videoMarker, videoPathMarker, overlayMarker, playerChromeMarker
+      imageMarker, imageWrapperMarker, galleryMarker, galleryItemMarker, videoMarker, videoPathMarker, overlayMarker, playerControlsMarker,
+      articleWrapperMarker, articleEmbedMarker, articleVideoMarker
     ]);
     const observer = new MutationObserver((changes) => {
       if (changes.some(({ attributeName }) => !markers.has(attributeName))) {
@@ -577,8 +589,9 @@
         schedulePatch();
       }, { rootMargin: "400px 0px" });
     }
-    if (videoSelectors) {
-      for (const name of ["play", "playing", "pause", "loadedmetadata", "loadeddata", "waiting", "ended", "emptied", "error"]) {
+    if (hasVideoRules) {
+      document.addEventListener("fullscreenchange", schedulePatch);
+      for (const name of ["play", "playing", "pause", "loadedmetadata", "loadeddata", "canplay", "resize", "waiting", "ended", "emptied", "error"]) {
         document.addEventListener(name, (event) => {
           const video = event.target;
           if (!(video instanceof HTMLVideoElement)) {
@@ -593,7 +606,8 @@
         }, true);
       }
       window.addEventListener("contextmenu", (event) => {
-        if (activeVideos.has(event.target)) {
+        if (activeVideos.has(event.target)
+            || (event.target instanceof HTMLVideoElement && event.target.hasAttribute(articleVideoMarker))) {
           // Stop player menus before their handlers can cancel Firefox's menu.
           event.stopImmediatePropagation();
         }

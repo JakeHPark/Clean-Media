@@ -23,9 +23,10 @@
       <form id="add-site" hidden>
         <label>
           Add a site
-          <input id="site-host" type="text" placeholder="example.org or *.example.org" spellcheck="false" required>
+          <input id="site-host" type="text" placeholder="example.org" aria-describedby="site-host-help" spellcheck="false" required>
         </label>
         <button type="submit">Add site</button>
+        <small id="site-host-help"><code>*.example.org</code> matches <code>example.org</code> and its subdomains.</small>
       </form>
     </section>
 
@@ -62,70 +63,15 @@
       <fieldset id="rule-editor">
         <section class="card rule-group" aria-labelledby="images-title">
           <h3 id="images-title">Image rules</h3>
-          <p>Choose linked thumbnails to replace with full-size images. The first matching rule sets how the surrounding wrapper can resize.</p>
+          <p>Choose linked thumbnails to replace with full-size images. If an image matches several rules, the first one decides how Clean Media resizes the box around it.</p>
           <div id="images" class="rule-list"></div>
           <button type="button" class="add-rule" data-type="images">Add image rule</button>
         </section>
         <section class="card rule-group" aria-labelledby="videos-title">
           <h3 id="videos-title">Video settings</h3>
-          <p>Choose players to show with Firefox’s native controls.</p>
+          <p>Choose how Clean Media handles each player.</p>
           <div id="videos" class="rule-list"></div>
-          <button type="button" class="add-rule" data-type="videos">Add video selector</button>
-          <label class="video-source-setting">
-            Prefer child video sources
-            <select id="prefer-video-sources" aria-describedby="video-source-help">
-              <option value="inherit">Inherit</option>
-              <option value="true">On</option>
-              <option value="false">Off</option>
-            </select>
-          </label>
-          <p id="video-source-help">Try each video’s child sources before its own URL, even on videos without a matching selector.</p>
-        </section>
-        <section class="card rule-group" aria-labelledby="enhanced-title">
-          <h3 id="enhanced-title">Enhanced video controls</h3>
-          <p id="enhanced-help">Add keyboard shortcuts and remember where you left off on the first video that matches your selector.</p>
-          <label class="video-source-setting">
-            Enhanced controls
-            <select id="enhanced-controls-mode" aria-describedby="enhanced-help">
-              <option value="inherit">Inherit</option>
-              <option value="off">Off</option>
-              <option value="on">On</option>
-            </select>
-          </label>
-          <fieldset id="enhanced-controls-fields" class="enhanced-fields" hidden disabled>
-            <label>
-              Which video to control
-              <input name="videoSelector" type="text" spellcheck="false" placeholder=".main-player video" required>
-              <small>Enter a CSS selector. Use <code>video</code> for the first video on the page.</small>
-            </label>
-            <details>
-              <summary>Shortcut steps and playback memory</summary>
-              <div class="enhanced-fields">
-                <label>
-                  Left and right arrow jump (seconds)
-                  <input name="arrowSeekSeconds" type="number" min="0" step="any" placeholder="5">
-                </label>
-                <label>
-                  J and L jump (seconds)
-                  <input name="jlSeekSeconds" type="number" min="0" step="any" placeholder="10">
-                </label>
-                <label>
-                  Up and down arrow volume change (%)
-                  <input name="volumeStep" type="number" min="0" max="100" step="any" placeholder="10">
-                </label>
-                <label>
-                  Where to show shortcut feedback
-                  <input name="overlayParentSelector" type="text" spellcheck="false" placeholder=".player-shell">
-                  <small>Leave blank to center the message on the video. Enter a CSS selector to center it on another element.</small>
-                </label>
-                <label>
-                  How to remember playback positions
-                  <input name="saveKey" type="text" spellcheck="false" placeholder="q:v">
-                  <small>Leave blank to remember each video by its page and video address. Enter <code>q:v</code> if the page address has a video ID like <code>?v=123</code>. A plain name shares one position across videos on that site using the same name.</small>
-                </label>
-              </div>
-            </details>
-          </fieldset>
+          <button type="button" class="add-rule" data-type="videos">Add video rule</button>
         </section>
         <section class="card rule-group" aria-labelledby="rewrites-title">
           <h3 id="rewrites-title">URL replacements</h3>
@@ -140,12 +86,103 @@
       </fieldset>
     </form>
 
-    <template id="selector-row">
-      <div class="selector-row">
-        <label class="sr-only"></label>
-        <input type="text" spellcheck="false" required>
-        <button type="button" class="remove-rule">Remove</button>
-      </div>
+    <template id="video-row">
+      <fieldset class="video-row">
+        <legend></legend>
+        <label>
+          Player or video selector
+          <input name="selector" type="text" spellcheck="false" placeholder=".player" required>
+        </label>
+        <label>
+          <input name="useNativeVideoControls" type="checkbox">
+          Use Firefox video controls
+          <small class="video-rule-help">Remove the site’s custom controls, show Firefox’s built-in player controls, and restore Firefox’s right-click menu on the video.</small>
+        </label>
+        <label>
+          <input name="keepOriginalVideo" type="checkbox">
+          Keep playing the same clip
+          <small class="video-rule-help">Some sites switch to a different video midway through playback or when you skip ahead. On supported players, this keeps the original clip in a separate Firefox player.</small>
+        </label>
+        <label>
+          <input name="preferVideoSources" type="checkbox">
+          Prefer child video source
+          <small class="video-rule-help">Some sites play an ad from a different URL while the video’s nested source points to the clip you want. As a workaround, try the nested source first.</small>
+        </label>
+        <label>
+          <input name="enhancedVideoControls" type="checkbox">
+          Enhanced video controls
+          <small class="video-rule-help">Add keyboard shortcuts and remember where you left off on the first video this rule matches.</small>
+        </label>
+        <details hidden>
+          <summary>Advanced</summary>
+          <fieldset class="enhanced-fields native-video-settings" disabled hidden>
+            <label>
+              Hide these site controls
+              <input name="hideControls" type="text" spellcheck="false" placeholder=".player-buttons">
+              <small>Enter a CSS selector for the controls to hide after playback starts. Leave blank for automatic cleanup.</small>
+            </label>
+            <label>
+              Leave site controls on when
+              <input name="leaveSiteControlsOnWhen" type="text" spellcheck="false" placeholder=".loading, .advertisement">
+              <small>Enter CSS selectors for player states or containers with a separate playing ad.</small>
+            </label>
+          </fieldset>
+          <fieldset class="enhanced-fields enhanced-video-settings" disabled hidden>
+            <legend>Enhanced control settings</legend>
+            <label>
+              Left and right arrow jump (seconds)
+              <input name="arrowSeekSeconds" type="number" min="0" step="any" placeholder="5">
+            </label>
+            <label>
+              J and L jump (seconds)
+              <input name="jlSeekSeconds" type="number" min="0" step="any" placeholder="10">
+            </label>
+            <label>
+              Up and down arrow volume change (%)
+              <input name="volumeStep" type="number" min="0" max="100" step="any" placeholder="10">
+            </label>
+            <label>
+              Where to show shortcut feedback
+              <input name="overlayParentSelector" type="text" spellcheck="false" placeholder=".player-shell">
+              <small>Leave blank to center the message on the video. Enter a CSS selector to center it on another element.</small>
+            </label>
+            <label>
+              How to remember playback positions
+              <input name="saveKey" type="text" spellcheck="false" placeholder="q:v">
+              <small>Leave blank to remember each video by its page and video address. Enter <code>q:v</code> if the page address has a video ID like <code>?v=123</code>. A plain name shares one position across videos on that site using the same name.</small>
+            </label>
+          </fieldset>
+        </details>
+        <fieldset class="enhanced-fields published-file" disabled hidden>
+          <legend>To create a separate Firefox player to prevent switching clips, the video source must be located.</legend>
+          <p>Leave these fields blank if the current video plays in Firefox’s separate player. Otherwise, use them to match the same video in two places. For example, the page might show <code>&lt;div data-video-id="episode-abc123"&gt;</code> and publish the file at <code>https://media.example/abc123.mp4</code>. The shared video ID is <code>abc123</code>.</p>
+          <label>
+            Which element contains the video ID?
+            <input name="clipIdSelector" type="text" spellcheck="false" placeholder="[data-video-id]">
+            <small>Enter a CSS selector that finds that element inside the player. For the example above, use <code>[data-video-id]</code>.</small>
+          </label>
+          <label>
+            Which attribute should Clean Media read?
+            <input name="clipIdAttribute" type="text" spellcheck="false" placeholder="id">
+            <small>Enter the name <code>data-video-id</code> to read its value, <code>episode-abc123</code>. Leave this blank if the page stores the value in <code>id="…"</code>.</small>
+          </label>
+          <label>
+            Pattern for the attribute’s value
+            <input name="clipIdPattern" type="text" spellcheck="false" placeholder="^episode-(.+)$">
+            <small>This pattern runs on <code>episode-abc123</code>, the value read above. In <code>^episode-(.+)$</code>, the parentheses capture <code>abc123</code>.</small>
+          </label>
+          <label>
+            Pattern for the published file URL
+            <input name="fileUrlPattern" type="text" spellcheck="false" placeholder="^https://media\.example/([a-z0-9]+)\.mp4$">
+            <small>This pattern runs on the full file URL. For the example, <code>^https://media\.example/([a-z0-9]+)\.mp4$</code> also captures <code>abc123</code>. Clean Media uses the file only when the IDs match.</small>
+          </label>
+        </fieldset>
+        <div class="row-actions">
+          <button type="button" class="move-up">Move up</button>
+          <button type="button" class="move-down">Move down</button>
+          <button type="button" class="remove-rule">Remove</button>
+        </div>
+      </fieldset>
     </template>
 
     <template id="image-row">

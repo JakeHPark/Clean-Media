@@ -1,62 +1,103 @@
 const articleVideoMarker = "data-clean-media-article-video";
 const articleEmbedMarker = "data-clean-media-article-embed";
+const articleWrapperMarker = "data-clean-media-article-wrapper";
 const articlePlayers = new WeakMap();
-const onNYPost = /(?:^|\.)nypost\.com\.?$/.test(location.hostname);
 
-function findArticleVideo(data, mediaId) {
-  if (Array.isArray(data)) {
-    for (const item of data) {
-      const match = findArticleVideo(item, mediaId);
-      if (match) {
-        return match;
-      }
-    }
-    return null;
+function hasArticleVideo(wrapper) {
+  const article = articlePlayers.get(wrapper);
+  if (article?.video && !wrapper.contains(article.video)) {
+    article.restore();
   }
-  if (!data || typeof data !== "object") {
-    return null;
-  }
-  if ([data["@type"]].flat().includes("VideoObject") && typeof data.contentUrl === "string") {
-    const url = URL.parse(data.contentUrl);
-    const file = url?.pathname.match(/^\/videos\/([a-z0-9]+)-[a-z0-9]+\.mp4$/i);
-    if (url?.origin === "https://cdn.jwplayer.com" && file?.[1] === mediaId) {
-      return { url: url.href, title: typeof data.name === "string" ? data.name : "Article video" };
-    }
-  }
-  return findArticleVideo(data.video, mediaId) ?? findArticleVideo(data["@graph"], mediaId);
+  return Boolean(article?.video);
 }
 
-function articlePlayerFor(target) {
-  if (!onNYPost) {
-    return null;
-  }
-  const wrapper = target.closest(".nyp-video-player");
-  if (!wrapper) {
-    return null;
-  }
-  if (articlePlayers.has(wrapper)) {
-    return articlePlayers.get(wrapper);
-  }
-  const embed = wrapper.querySelector(":scope > .nyp-video-player__video-container");
-  const placement = embed?.querySelector('[id^="jw-player-"]');
-  const mediaId = placement?.id.match(/^jw-player-[a-z0-9]+-([a-z0-9]+)-[a-z0-9]+$/i)?.[1];
-  if (!mediaId) {
-    return null;
-  }
+function findPublishedClip(matches) {
+  const clips = new Map();
   for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
+    let pending;
     try {
-      const clip = findArticleVideo(JSON.parse(script.textContent), mediaId);
-      if (clip) {
-        const article = { wrapper, embed, clip, attempted: false, video: null };
-        articlePlayers.set(wrapper, article);
-        return article;
-      }
+      pending = [JSON.parse(script.textContent)];
     } catch {
-      // Publishers can include more than one metadata block.
+      continue;
+    }
+    while (pending.length) {
+      const data = pending.pop();
+      if (!data || typeof data !== "object") {
+        continue;
+      }
+      if ([data["@type"]].flat().includes("VideoObject") && typeof data.contentUrl === "string") {
+        const url = URL.parse(data.contentUrl, document.baseURI);
+        if (url && ["http:", "https:"].includes(url.protocol) && !url.username && !url.password && matches(url.href)) {
+          clips.set(url.href, { url: url.href, title: typeof data.name === "string" ? data.name : "Article video" });
+        }
+      }
+      for (const entry of Object.values(data)) {
+        if (entry && typeof entry === "object") {
+          pending.push(entry);
+        }
+      }
     }
   }
-  articlePlayers.set(wrapper, null);
-  return null;
+  return clips.size === 1 ? clips.values().next().value : null;
+}
+
+function tryArticleVideo(wrapper, publishedFile, original, stillReady, schedulePatch) {
+  const isFullscreen = () => document.fullscreenElement?.contains(original);
+  if (original.paused || !original.currentSrc || !Number.isFinite(original.duration) || isFullscreen()
+      || wrapper.matches("html, body, main")) {
+    return;
+  }
+  const source = original.currentSrc;
+  const previous = articlePlayers.get(wrapper);
+  if (previous?.video || previous?.pending || (previous?.original === original && previous.source === source)) {
+    return;
+  }
+  let embed = original;
+  while (embed.parentElement !== wrapper) {
+    embed = embed.parentElement;
+  }
+
+  const article = { wrapper, embed, original, source, pending: true, video: null };
+  articlePlayers.set(wrapper, article);
+  const isCurrent = () => articlePlayers.get(wrapper) === article
+    && wrapper.isConnected && wrapper.contains(embed) && embed.contains(original)
+    && !original.error && !original.ended && original.currentSrc === source;
+  let interrupted = false;
+  const canSwitch = () => {
+    const ready = !isFullscreen() && stillReady();
+    interrupted ||= !ready;
+    return ready;
+  };
+  void (async () => {
+    const direct = URL.parse(source);
+    if (direct && ["http:", "https:", "blob:"].includes(direct.protocol) && !direct.username && !direct.password) {
+      const title = original.getAttribute("aria-label") || "Video";
+      if (await useArticleVideo(article, { url: direct.href, title }, isCurrent, canSwitch)) {
+        return;
+      }
+    }
+    if (!publishedFile || !isCurrent() || !canSwitch()) {
+      return;
+    }
+    const idPattern = new RegExp(publishedFile.clipIdPattern);
+    const urlPattern = new RegExp(publishedFile.fileUrlPattern);
+    const readId = () => wrapper.querySelector(publishedFile.clipIdSelector)
+      ?.getAttribute(publishedFile.clipIdAttribute ?? "id")?.match(idPattern)?.[1];
+    const id = readId();
+    const clip = id && findPublishedClip((url) => url !== source && url.match(urlPattern)?.[1] === id);
+    if (clip) {
+      await useArticleVideo(article, clip, () => isCurrent() && readId() === id, canSwitch);
+    }
+  })().catch((error) => {
+    console.warn("Clean Media could not open a separate video player:", error);
+  }).finally(() => {
+    article.pending = false;
+    // A temporary player state can block the handoff without invalidating the source.
+    if (interrupted && !article.video && articlePlayers.get(wrapper) === article) {
+      articlePlayers.delete(wrapper);
+    }
+    schedulePatch();
+  });
 }
 
 function waitForArticleMedia(video, type) {
@@ -74,27 +115,21 @@ function waitForArticleMedia(video, type) {
   });
 }
 
-async function useArticleVideo(article, original) {
-  if (article.attempted || original.paused || !article.embed.contains(original)) {
-    return;
-  }
-  article.attempted = true;
-  const source = original.currentSrc;
-
+async function useArticleVideo(article, clip, isCurrent, stillReady) {
+  const { wrapper, embed, original } = article;
   const video = document.createElement("video");
   video.setAttribute(articleVideoMarker, "");
-  video.setAttribute("aria-label", article.clip.title);
+  video.setAttribute("aria-label", clip.title);
   video.preload = "auto";
   video.controls = true;
   video.playsInline = true;
   const loaded = waitForArticleMedia(video, "loadeddata");
-  video.src = article.clip.url;
+  video.src = clip.url;
 
   let adopted = false;
   try {
-    if (!await loaded || !video.videoWidth || !Number.isFinite(video.duration)
-        || !Number.isFinite(original.duration) || original.currentSrc !== source
-        || Math.abs(original.duration - video.duration) > 2) {
+    if (!await loaded || !isCurrent() || !stillReady() || !video.videoWidth || !Number.isFinite(video.duration)
+        || !video.seekable.length || Math.abs(original.duration - video.duration) > 2) {
       return;
     }
 
@@ -105,40 +140,55 @@ async function useArticleVideo(article, original) {
         return;
       }
     }
-    if (!article.wrapper.isConnected || !article.embed.contains(original) || original.currentSrc !== source
-        || original.error || original.ended || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+    if (!isCurrent() || !stillReady() || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
       return;
     }
 
     const wasPlaying = !original.paused;
-    const wasInert = article.embed.inert;
+    const wasInert = embed.inert;
     const stopEmbeddedPlayback = (event) => {
-      if (event.target instanceof HTMLMediaElement) {
+      if (event.target instanceof HTMLMediaElement && event.target !== video) {
         event.target.pause();
+      }
+    };
+    const restoreEmbed = () => {
+      if (article.video !== video) {
+        return;
+      }
+      article.video = null;
+      wrapper.removeEventListener("play", stopEmbeddedPlayback, true);
+      embed.removeAttribute(articleEmbedMarker);
+      embed.inert = wasInert;
+      wrapper.removeAttribute(articleWrapperMarker);
+      video.remove();
+      video.removeAttribute("src");
+      video.load();
+      if (wasPlaying && isCurrent()) {
+        original.play().catch(() => {});
       }
     };
     video.muted = original.muted;
     video.volume = original.volume;
     video.playbackRate = original.playbackRate;
-    video.addEventListener("error", () => {
-      article.video = null;
-      article.embed.removeEventListener("play", stopEmbeddedPlayback, true);
-      article.embed.removeAttribute(articleEmbedMarker);
-      article.embed.inert = wasInert;
-      video.remove();
-    }, { once: true });
+    video.addEventListener("error", restoreEmbed, { once: true });
 
+    article.restore = restoreEmbed;
     article.video = video;
-    article.embed.addEventListener("play", stopEmbeddedPlayback, true);
-    article.embed.setAttribute(articleEmbedMarker, "");
-    article.embed.inert = true;
-    article.wrapper.append(video);
+    wrapper.addEventListener("play", stopEmbeddedPlayback, true);
+    embed.setAttribute(articleEmbedMarker, "");
+    embed.inert = true;
+    wrapper.setAttribute(articleWrapperMarker, getComputedStyle(wrapper).position);
+    wrapper.append(video);
     original.pause();
     adopted = true;
     if (wasPlaying) {
-      // A browser may require another gesture for the replacement element.
-      await video.play().catch(() => {});
+      try {
+        await video.play();
+      } catch {
+        restoreEmbed();
+      }
     }
+    return true;
   } finally {
     if (!adopted) {
       video.removeAttribute("src");

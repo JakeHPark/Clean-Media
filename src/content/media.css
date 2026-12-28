@@ -77,14 +77,14 @@ ul.gallery[data-clean-media-gallery]:has(> li.gallerybox:not([data-clean-media-g
 }
 
 [data-clean-media-overlay],
-[data-clean-media-player-chrome] {
+[data-clean-media-player-controls] {
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
 }
 
 [data-clean-media-overlay] *,
-[data-clean-media-player-chrome] * {
+[data-clean-media-player-controls] * {
   visibility: hidden !important;
   pointer-events: none !important;
 }
@@ -110,7 +110,7 @@ video[data-clean-media-video] {
   object-fit: contain !important;
 }
 
-.nyp-video-player:has(> [data-clean-media-article-video]) {
+[data-clean-media-article-wrapper="static"] {
   position: relative !important;
 }
 

@@ -3,10 +3,6 @@ const form = document.querySelector("#settings");
 const addSite = document.querySelector("#add-site");
 const siteHost = document.querySelector("#site-host");
 const ruleEditor = document.querySelector("#rule-editor");
-const preferVideoSources = document.querySelector("#prefer-video-sources");
-const enhancedMode = document.querySelector("#enhanced-controls-mode");
-const enhancedFields = document.querySelector("#enhanced-controls-fields");
-const enhancedInputs = [...enhancedFields.querySelectorAll("input")];
 const status = document.querySelector("#status");
 const saveStatus = document.querySelector("#save-status");
 const configFile = document.querySelector("#config-file");
@@ -33,15 +29,9 @@ function draftFor(host) {
     const saved = host ? Object.hasOwn(config.sites, host) && config.sites[host] : config.global;
     const draft = {
       images: (saved?.images ?? []).map((rule) => ({ ...rule })),
-      videos: [...(saved?.videos ?? [])],
+      videos: (saved?.videos ?? []).map((rule) => ({ ...rule })),
       rewrites: (saved?.rewrites ?? []).map((rule) => ({ ...rule }))
     };
-    if (saved?.preferVideoSources !== undefined) {
-      draft.preferVideoSources = saved.preferVideoSources;
-    }
-    if (saved?.enhancedVideoControls !== undefined) {
-      draft.enhancedVideoControls = saved.enhancedVideoControls;
-    }
     drafts.set(host, draft);
   }
   return drafts.get(host);
@@ -68,40 +58,17 @@ function renderScope(host) {
     ? "Image rules for this site are checked first. Video selectors and URL replacements add to the global rules."
     : "These rules apply to every enabled site.";
   saveStatus.textContent = "";
-  preferVideoSources.options[0].hidden = !host;
-  const sourcePreference = draftFor(host).preferVideoSources;
-  preferVideoSources.value = sourcePreference === undefined ? (host ? "inherit" : "true") : String(sourcePreference);
-  const enhanced = draftFor(host).enhancedVideoControls;
-  enhancedMode.options[0].hidden = !host;
-  enhancedMode.value = enhanced ? "on" : enhanced === false || !host ? "off" : "inherit";
-  for (const input of enhancedInputs) {
-    const value = enhanced?.[input.name];
-    input.value = input.name === "videoSelector" ? value ?? "video"
-      : input.name === "volumeStep" && value !== undefined ? value * 100
-      : value ?? "";
-  }
-  updateEnhancedControls();
   for (const type of ruleTypes) {
     renderList(type);
   }
 }
 
-function updateEnhancedControls() {
-  const draft = draftFor(scope.value);
-  enhancedFields.hidden = enhancedFields.disabled = enhancedMode.value !== "on";
-  if (enhancedMode.value === "inherit") {
-    delete draft.enhancedVideoControls;
-    return;
-  }
-  if (enhancedMode.value === "off") {
-    draft.enhancedVideoControls = false;
-    return;
-  }
+function readEnhancedControlSettings(inputs) {
   const settings = {};
-  for (const input of enhancedInputs) {
+  for (const input of inputs) {
     const value = input.value.trim();
     let error = "";
-    if (input.name === "videoSelector" || (input.name === "overlayParentSelector" && value)) {
+    if (input.name === "overlayParentSelector" && value) {
       error = selectorError(value);
     } else if (input.name === "saveKey") {
       error = playbackKeyError(value);
@@ -114,7 +81,7 @@ function updateEnhancedControls() {
         : input.type === "number" ? input.valueAsNumber : value;
     }
   }
-  draft.enhancedVideoControls = settings;
+  return Object.keys(settings).length ? settings : true;
 }
 
 function removeRule(type, index) {
@@ -125,18 +92,91 @@ function removeRule(type, index) {
 }
 
 function videoRow(items, index) {
-  const row = document.querySelector("#selector-row").content.firstElementChild.cloneNode(true);
-  const input = row.querySelector("input");
-  input.id = "videos-" + index;
-  input.value = items[index];
-  input.placeholder = ".player-root";
-  const label = row.querySelector("label");
-  label.htmlFor = input.id;
-  label.textContent = "Video selector " + (index + 1);
-  input.addEventListener("input", () => {
-    items[index] = input.value;
-    input.setCustomValidity(selectorError(input.value));
-  });
+  const row = document.querySelector("#video-row").content.firstElementChild.cloneNode(true);
+  const rule = items[index];
+  const selectors = ["selector", "hideControls", "leaveSiteControlsOnWhen"];
+  const toggles = Object.keys(videoToggleDefaults);
+  const advanced = row.querySelector("details");
+  const nativeFields = row.querySelector(".native-video-settings");
+  const fields = row.querySelector(".published-file");
+  const enhancedFields = row.querySelector(".enhanced-video-settings");
+  const enhancedInputs = enhancedFields.querySelectorAll("input");
+  const enabled = row.elements.enhancedVideoControls;
+  row.querySelector("legend").textContent = "Video rule " + (index + 1);
+  for (const key of selectors) {
+    row.elements[key].value = rule[key] ?? "";
+  }
+  for (const key of toggles) {
+    row.elements[key].checked = rule[key] ?? videoToggleDefaults[key];
+  }
+  enabled.checked = Boolean(rule.enhancedVideoControls);
+  for (const input of enhancedInputs) {
+    const value = rule.enhancedVideoControls?.[input.name];
+    input.value = input.name === "volumeStep" && value !== undefined ? value * 100 : value ?? "";
+  }
+  for (const key of publishedFileFields) {
+    row.elements[key].value = rule.publishedFile?.[key] ?? "";
+  }
+  function syncRule() {
+    for (const key of toggles) {
+      rule[key] = row.elements[key].checked;
+    }
+    nativeFields.hidden = nativeFields.disabled = !rule.useNativeVideoControls;
+    advanced.hidden = !rule.useNativeVideoControls && !enabled.checked;
+    for (const key of selectors) {
+      if (key !== "selector" && nativeFields.disabled) {
+        continue;
+      }
+      const input = row.elements[key];
+      const value = input.value.trim();
+      const error = key === "selector" || value ? selectorError(value) : "";
+      input.setCustomValidity(error);
+      if (key === "selector" || (value && !error)) {
+        rule[key] = value;
+      } else if (!value) {
+        delete rule[key];
+      }
+    }
+    enhancedFields.hidden = enhancedFields.disabled = !enabled.checked;
+    if (enabled.checked) {
+      rule.enhancedVideoControls = readEnhancedControlSettings(enhancedInputs);
+    } else {
+      delete rule.enhancedVideoControls;
+    }
+    fields.hidden = fields.disabled = !rule.keepOriginalVideo;
+    if (!rule.keepOriginalVideo) {
+      return;
+    }
+    const hasFallback = publishedFileFields.some((key) => row.elements[key].value.trim());
+    if (!hasFallback) {
+      for (const input of fields.querySelectorAll("input")) {
+        input.setCustomValidity("");
+      }
+      delete rule.publishedFile;
+      return;
+    }
+    const file = {};
+    for (const key of publishedFileFields) {
+      const input = row.elements[key];
+      const value = input.value.trim();
+      if (key === "clipIdAttribute") {
+        if (value) file[key] = value;
+      } else {
+        file[key] = value;
+        input.setCustomValidity(key === "clipIdSelector" ? selectorError(value) : patternError(value));
+      }
+    }
+    if (fields.checkValidity()) {
+      rule.publishedFile = file;
+    }
+  }
+  row.addEventListener("input", syncRule);
+  row.addEventListener("invalid", (event) => {
+    const details = event.target.closest("details");
+    if (details) details.open = true;
+  }, true);
+  syncRule();
+  setRuleOrder(row, "videos", items, index);
   return row;
 }
 
@@ -221,7 +261,7 @@ function renderList(type) {
   list.replaceChildren(...items.map((item, index) => {
     const row = renderRow(items, index);
     const remove = row.querySelector(".remove-rule");
-    const name = { images: "image rule", videos: "video selector", rewrites: "replacement" }[type];
+    const name = { images: "image rule", videos: "video rule", rewrites: "replacement" }[type];
     remove.setAttribute("aria-label", "Remove " + name + " " + (index + 1));
     remove.addEventListener("click", () => removeRule(type, index));
     return row;
@@ -231,30 +271,17 @@ function renderList(type) {
 for (const button of document.querySelectorAll(".add-rule")) {
   button.addEventListener("click", () => {
     const { type } = button.dataset;
-    const blank = { images: { selector: "", wrapper: "auto" }, videos: "", rewrites: { pattern: "", replacement: "" } };
-    draftFor(scope.value)[type].push(blank[type]);
+    const blank = { images: { selector: "", wrapper: "auto" }, videos: { selector: "" }, rewrites: { pattern: "", replacement: "" } };
+    const items = draftFor(scope.value)[type];
+    const catchAll = type === "videos" ? items.findIndex(({ selector }) => selector === "video") : -1;
+    const index = catchAll < 0 ? items.length : catchAll;
+    items.splice(index, 0, blank[type]);
     renderList(type);
-    document.querySelector("#" + type).lastElementChild.querySelector("input").focus();
+    document.querySelector("#" + type).children[index].querySelector("input").focus();
   });
 }
 
 scope.addEventListener("change", () => renderScope(scope.value));
-enhancedMode.addEventListener("change", updateEnhancedControls);
-enhancedFields.addEventListener("input", updateEnhancedControls);
-enhancedFields.addEventListener("invalid", (event) => {
-  const details = event.target.closest("details");
-  if (details) {
-    details.open = true;
-  }
-}, true);
-preferVideoSources.addEventListener("change", () => {
-  const draft = draftFor(scope.value);
-  if (preferVideoSources.value === "inherit") {
-    delete draft.preferVideoSources;
-  } else {
-    draft.preferVideoSources = preferVideoSources.value === "true";
-  }
-});
 siteHost.addEventListener("input", () => siteHost.setCustomValidity(""));
 addSite.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -275,9 +302,6 @@ form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const host = scope.value;
   const draft = draftFor(host);
-  for (const [index, input] of document.querySelectorAll("#videos input").entries()) {
-    input.setCustomValidity(selectorError(draft.videos[index]));
-  }
   const patterns = document.querySelectorAll('#rewrites [name="pattern"]');
   for (const [index, input] of patterns.entries()) {
     const { pattern, flags } = draft.rewrites[index];

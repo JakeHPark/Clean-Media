@@ -14,7 +14,7 @@ function queueConfigChange(change) {
 
 function updateConfig(change) {
   return queueConfigChange(async (config) => {
-    const updated = change(config) ?? config;
+    const updated = await change(config) ?? config;
     await browser.storage.local.set({ [storageKey]: JSON.stringify(updated, null, 2) + "\n" });
     return updated;
   });
@@ -44,7 +44,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
     return undefined;
   }
   if (message?.type === "import-media-config") {
-    return updateConfig(() => parseConfig(message.json));
+    return updateConfig(() => readSavedConfig(message.json));
   }
   if (message?.type === "reset-media-config") {
     return queueConfigChange(async () => {
