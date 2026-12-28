@@ -18,7 +18,9 @@
     ],
     "videos": [
       {
-        "selector": ".video-js"
+        "selector": ".video-js, :has(> video.vjs-tech)",
+        "hideControls": ".vjs-control-bar, .vjs-big-play-button, .vjs-poster, .vjs-loading-spinner",
+        "leaveSiteControlsOnWhen": ".vjs-ad-playing, .vjs-ad-loading, .vjs-error"
       },
       {
         "selector": ".jwplayer",
@@ -48,7 +50,7 @@
     "*.blogspot.com": { "images": [{ "selector": "img" }] },
     "*.dotoritv.com": {
       "videos": [
-        { "selector": "video", "useNativeVideoControls": false, "enhancedVideoControls": { "saveKey": "q:v" } }
+        { "selector": "video", "enhancedVideoControls": { "saveKey": "q:v" } }
       ]
     },
     "*.nypost.com": {

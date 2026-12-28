@@ -443,6 +443,8 @@
     const overlays = new Set();
     const scopes = new Map();
     const seen = new Set();
+    const playerRules = rules.filter((rule) => rule.useNativeVideoControls !== false
+      && (rule.hideControls || rule.leaveSiteControlsOnWhen));
     let enhancedVideo;
     let enhancedRule;
     for (const rule of rules) {
@@ -472,22 +474,35 @@
           if (rule.preferVideoSources !== false && video.matches("video[src]:has(> source[src])")) {
             preferChildVideoSource(video);
           }
-          const ready = canStripVideo(video, root, rule);
-          if (ready && rule.keepOriginalVideo) {
+          if (rule.keepOriginalVideo && canStripVideo(video, root, rule)) {
             tryArticleVideo(root, rule.publishedFile, video, () => canStripVideo(video, root, rule), schedulePatch);
           }
           if (rule.useNativeVideoControls === false) {
             continue;
           }
+          let controlsRoot = root;
+          let controlsRule = rule;
+          if (direct && !rule.hideControls && !rule.leaveSiteControlsOnWhen) {
+            // A rule targeting the video itself can use the enclosing player's cleanup settings.
+            for (const playerRule of playerRules) {
+              const player = root.closest(playerRule.selector);
+              if (player) {
+                controlsRoot = player;
+                controlsRule = playerRule;
+                break;
+              }
+            }
+          }
+          const ready = canStripVideo(video, controlsRoot, controlsRule);
           if (ready) {
             videos.add(video);
-            if (rule.hideControls) {
-              scopes.set(root, rule);
+            if (controlsRule.hideControls) {
+              scopes.set(controlsRoot, controlsRule);
             }
           }
           for (let child = video; child !== target; child = child.parentElement) {
             keep.add(child);
-            if (ready && !rule.hideControls && !rule.leaveSiteControlsOnWhen) {
+            if (ready && !controlsRule.hideControls && !controlsRule.leaveSiteControlsOnWhen) {
               paths.add(child.parentElement);
             }
           }

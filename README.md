@@ -42,7 +42,7 @@ Under **Video settings**, choose **Add video rule** and enter a CSS selector for
 | **Prefer child video source** | Tries the video’s nested sources first when a site plays an ad from its main URL. The main URL remains a fallback. Enabled by default for all videos on enabled pages. |
 | **Enhanced video controls** | Adds keyboard shortcuts and remembers your playback position on the first video the rule matches. Enabled by default for DotoriTV. |
 
-The first matching video rule wins. Exact-site rules come first, then matching wildcard rules from most to least specific, then global rules. Choose **Save settings** and refresh the page to apply changes.
+The first matching video rule wins. Exact-site rules come first, then matching wildcard rules from most to least specific, then global rules. If a rule targets the video directly and leaves both control selectors blank, Clean Media can use the surrounding player's cleanup settings. Choose **Save settings** and refresh the page to apply changes.
 
 #### Advanced
 
@@ -89,7 +89,7 @@ Turn on **Enhanced video controls** in a video rule. The shortcuts and playback 
 | Up and down arrows | Raise or lower volume by 10 percentage points |
 | M | Mute or unmute |
 
-When the switch is on, open **Advanced** in the same rule and look for **Enhanced control settings** to change the jump times, volume step, and playback memory. Seek, volume, and mute shortcuts briefly show feedback over the video. Use **Where to show shortcut feedback** to center the message over another element, such as the whole player.
+When the switch is on, open **Advanced** in the same rule and look for **Enhanced control settings** to change the jump times, volume step, and playback memory. Seek, volume, and mute shortcuts briefly show feedback over the video. Use **Where to show shortcut feedback** to center the message over another element, such as the whole player. Note that J and L may conflict with other extensions like Vimium, which is fine if you're only using the arrow keys.
 
 Clean Media remembers where you stopped using the site’s local storage in Firefox. By default, it uses the page and video addresses to tell clips apart. If the page address uses a video ID, such as `?v=123`, enter `q:v` under **How to remember playback positions** to remember each ID separately. If the parameter is missing, Clean Media uses the page and video addresses. A plain name shares one saved position across videos on that site configured with that name. Playback positions stay in Firefox and are separate from settings backups.
 
@@ -102,10 +102,12 @@ Enhanced controls are off in the bundled global rules. To use them on one site, 
 | **Blogger and Blogspot** | All `img` elements are eligible for linked-image expansion on `blogspot.com` and its subdomains. Clean Media also matches `img[src*="blogger.googleusercontent.com"]` on any site. |
 | **Wikimedia** | Rewrites thumbnail URLs from `thumb.wikimedia.org` and `upload.wikimedia.org` to the original file and drops the query string and fragment. This works for Commons galleries, images linked to file description pages, and Wikimedia images embedded on other sites. |
 | **Pixhost** | Rewrites `t2.pixhost.*/thumbs/…` to `https://img2.pixhost.cc/images/…` and preserves the rest of the URL. Also covers lazy-loaded images using `data-src`. |
-| **DotoriTV** | Adds enhanced controls to the first `video` on `dotoritv.com` and its subdomains. Playback resumes by video ID from the `v` parameter in the page address. |
+| **DotoriTV** | Uses Firefox video controls and adds enhanced controls to the first `video` on `dotoritv.com` and its subdomains. Playback resumes by video ID from the `v` parameter in the page address. |
 | **New York Post** | Cleans up JW Player and Connatix controls on `nypost.com` and its subdomains. If the article publishes a playable MP4 matching the embedded clip, Clean Media uses a single native player after the main video starts so seeking stays on the article clip. If the MP4 fails to load, the site player remains available. |
 
-The global video selectors also cover Video.js and JW Player embeds. The global image defaults match classes containing `thumbnail` and the gallery markup below. Selector-based expansion still requires a link to a loadable image.
+The global video selectors also cover Video.js and JW Player embeds. For Video.js, Clean Media recognises `.video-js` players and wrappers around `video.vjs-tech`. The Video.js Play button stays available until playback starts, then Firefox's controls take over.
+
+The global image defaults match classes containing `thumbnail` and the gallery markup below. Selector-based expansion still requires a link to a loadable image.
 
 | Gallery or image markup | Default image selector |
 | --- | --- |
