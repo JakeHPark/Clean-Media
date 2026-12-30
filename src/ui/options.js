@@ -94,8 +94,7 @@ function removeRule(type, index) {
 function videoRow(items, index) {
   const row = document.querySelector("#video-row").content.firstElementChild.cloneNode(true);
   const rule = items[index];
-  const selectors = ["selector", "hideControls", "leaveSiteControlsOnWhen"];
-  const toggles = Object.keys(videoToggleDefaults);
+  const toggles = Object.keys(videoRuleToggleDefaults);
   const advanced = row.querySelector("details");
   const nativeFields = row.querySelector(".native-video-settings");
   const fields = row.querySelector(".published-file");
@@ -103,11 +102,11 @@ function videoRow(items, index) {
   const enhancedInputs = enhancedFields.querySelectorAll("input");
   const enabled = row.elements.enhancedVideoControls;
   row.querySelector("legend").textContent = "Video rule " + (index + 1);
-  for (const key of selectors) {
+  for (const key of videoSelectors) {
     row.elements[key].value = rule[key] ?? "";
   }
   for (const key of toggles) {
-    row.elements[key].checked = rule[key] ?? videoToggleDefaults[key];
+    row.elements[key].checked = rule[key] ?? videoRuleToggleDefaults[key];
   }
   enabled.checked = Boolean(rule.enhancedVideoControls);
   for (const input of enhancedInputs) {
@@ -123,7 +122,7 @@ function videoRow(items, index) {
     }
     nativeFields.hidden = nativeFields.disabled = !rule.useNativeVideoControls;
     advanced.hidden = !rule.useNativeVideoControls && !enabled.checked;
-    for (const key of selectors) {
+    for (const key of videoSelectors) {
       if (key !== "selector" && nativeFields.disabled) {
         continue;
       }

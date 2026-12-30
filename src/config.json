@@ -23,6 +23,16 @@
         "leaveSiteControlsOnWhen": ".vjs-ad-playing, .vjs-ad-loading, .vjs-error"
       },
       {
+        "selector": ".mejs__container, .mejs-container",
+        "showNativeControlsEarly": true,
+        "hideControls": ".mejs__controls, .mejs-controls, .mejs__overlay-play, .mejs-overlay-play, .mejs__poster, .mejs-poster, :is(.mejs__overlay, .mejs-overlay):has(:is(.mejs__overlay-loading, .mejs-overlay-loading))"
+      },
+      {
+        "selector": ".plyr.plyr--video.plyr--html5",
+        "showNativeControlsEarly": true,
+        "hideControls": ".plyr__controls, .plyr__control--overlaid, .plyr__poster, .plyr__preview-thumb, .plyr__preview-scrubbing"
+      },
+      {
         "selector": ".jwplayer",
         "hideControls": ".jw-controls, .jw-controlbar, .jw-display-container, .jw-title, .jw-rightclick",
         "leaveSiteControlsOnWhen": ".jw-flag-ads, .jw-state-idle, .jw-state-error, .jw-state-complete, .jw-ads-view, .jw-ad-container"

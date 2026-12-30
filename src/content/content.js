@@ -403,22 +403,23 @@
     }
   }
 
-  function canStripVideo(video, root, rule) {
+  function canStripVideo(video, root, rule, showControlsEarly = false) {
     if (video.error) {
       return false;
     }
     const hasFrame = video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA;
     const started = startedVideos.has(video) || video.played.length > 0 || (!video.paused && hasFrame);
     const hold = rule.leaveSiteControlsOnWhen;
-    if (hold || rule.hideControls) {
-      if (!started || !hasFrame || !video.videoWidth || video.ended || (hold && video.closest(hold))) {
-        return false;
-      }
-      return !hold || ![...root.querySelectorAll("video, audio")].some((media) =>
-        media !== video && !media.paused && !media.ended && media.closest(hold));
+    if (hold && (video.closest(hold) || [...root.querySelectorAll("video, audio")].some((media) =>
+      media !== video && !media.paused && !media.ended && media.closest(hold)))) {
+      return false;
     }
-    return started || Boolean(video.currentSrc || video.srcObject || video.getAttribute("src")?.trim()
+    if (!showControlsEarly && (hold || rule.hideControls)) {
+      return started && hasFrame && Boolean(video.videoWidth) && !video.ended;
+    }
+    const hasSource = Boolean(video.currentSrc || video.srcObject || video.getAttribute("src")?.trim()
       || video.querySelector('source[src]:not([src=""])'));
+    return showControlsEarly ? hasSource && video.getClientRects().length > 0 : started || hasSource;
   }
 
   function patchPlayerControls(scopes) {
@@ -444,7 +445,7 @@
     const scopes = new Map();
     const seen = new Set();
     const playerRules = rules.filter((rule) => rule.useNativeVideoControls !== false
-      && (rule.hideControls || rule.leaveSiteControlsOnWhen));
+      && (rule.hideControls || rule.showNativeControlsEarly || rule.leaveSiteControlsOnWhen));
     let enhancedVideo;
     let enhancedRule;
     for (const rule of rules) {
@@ -482,7 +483,7 @@
           }
           let controlsRoot = root;
           let controlsRule = rule;
-          if (direct && !rule.hideControls && !rule.leaveSiteControlsOnWhen) {
+          if (direct && !rule.hideControls && !rule.showNativeControlsEarly && !rule.leaveSiteControlsOnWhen) {
             // A rule targeting the video itself can use the enclosing player's cleanup settings.
             for (const playerRule of playerRules) {
               const player = root.closest(playerRule.selector);
@@ -493,7 +494,7 @@
               }
             }
           }
-          const ready = canStripVideo(video, controlsRoot, controlsRule);
+          const ready = canStripVideo(video, controlsRoot, controlsRule, controlsRule.showNativeControlsEarly);
           if (ready) {
             videos.add(video);
             if (controlsRule.hideControls) {

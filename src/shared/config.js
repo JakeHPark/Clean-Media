@@ -1,6 +1,8 @@
 const storageKey = "config";
 const ruleTypes = ["images", "videos", "rewrites"];
 const videoToggleDefaults = { useNativeVideoControls: true, keepOriginalVideo: false, preferVideoSources: true };
+const videoRuleToggleDefaults = { ...videoToggleDefaults, showNativeControlsEarly: false };
+const videoSelectors = ["selector", "hideControls", "leaveSiteControlsOnWhen"];
 const publishedFileFields = ["clipIdSelector", "clipIdAttribute", "clipIdPattern", "fileUrlPattern"];
 
 function isObject(value) {
@@ -143,20 +145,19 @@ function validateVideoRules(videos, path) {
   if (!Array.isArray(videos)) {
     throw new Error(path + " must be an array of video rules.");
   }
-  const selectors = ["selector", "hideControls", "leaveSiteControlsOnWhen"];
   return videos.map((entry, index) => {
     const rule = typeof entry === "string" ? { selector: entry } : entry;
     const name = path + "[" + index + "]";
     if (!isObject(rule) || Object.keys(rule).some((key) =>
-      ![...selectors, "publishedFile", "enhancedVideoControls", ...Object.keys(videoToggleDefaults)].includes(key))) {
+      ![...videoSelectors, "publishedFile", "enhancedVideoControls", ...Object.keys(videoRuleToggleDefaults)].includes(key))) {
       throw new Error(name + " contains an unknown video setting.");
     }
-    for (const key of Object.keys(videoToggleDefaults)) {
+    for (const key of Object.keys(videoRuleToggleDefaults)) {
       if (Object.hasOwn(rule, key) && typeof rule[key] !== "boolean") {
         throw new Error(name + "." + key + " must be true or false.");
       }
     }
-    for (const key of selectors) {
+    for (const key of videoSelectors) {
       if ((key === "selector" || Object.hasOwn(rule, key)) && selectorError(rule[key])) {
         throw new Error(name + "." + key + " must be a valid CSS selector.");
       }

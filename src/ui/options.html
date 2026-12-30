@@ -119,7 +119,12 @@
             <label>
               Hide these site controls
               <input name="hideControls" type="text" spellcheck="false" placeholder=".player-buttons">
-              <small>Enter a CSS selector for the controls to hide after playback starts. Leave blank for automatic cleanup.</small>
+              <small>Enter a CSS selector for the controls to hide when Firefox takes over. Leave blank for automatic cleanup.</small>
+            </label>
+            <label>
+              <input name="showNativeControlsEarly" type="checkbox">
+              Show Firefox controls before playback
+              <small>Use Firefox’s Play button and seek bar as soon as the video has a source, even while it loads.</small>
             </label>
             <label>
               Leave site controls on when

@@ -46,7 +46,7 @@ The first matching video rule wins. Exact-site rules come first, then matching w
 
 #### Advanced
 
-**Advanced** appears when **Use Firefox video controls** or **Enhanced video controls** is on. With Firefox controls enabled, **Hide these site controls** takes a CSS selector for the control elements. **Leave site controls on when** takes a selector for a player state such as loading or a container with a separate playing ad.
+**Advanced** appears when **Use Firefox video controls** or **Enhanced video controls** is on. With Firefox controls enabled, **Hide these site controls** takes a CSS selector for the controls to hide when Firefox takes over. **Show Firefox controls before playback** lets Firefox take over as soon as the video has a source. **Leave site controls on when** takes a selector for a player state such as loading or a container with a separate playing ad.
 
 **Keep playing the same clip** tries the current video source first. The optional published-file fields help Clean Media find the same clip when the current source can’t play independently. If an ad or loading state interrupts the switch, Clean Media retries when playback is ready again. If neither source works, the site player stays available.
 
@@ -105,7 +105,7 @@ Enhanced controls are off in the bundled global rules. To use them on one site, 
 | **DotoriTV** | Uses Firefox video controls and adds enhanced controls to the first `video` on `dotoritv.com` and its subdomains. Playback resumes by video ID from the `v` parameter in the page address. |
 | **New York Post** | Cleans up JW Player and Connatix controls on `nypost.com` and its subdomains. If the article publishes a playable MP4 matching the embedded clip, Clean Media uses a single native player after the main video starts so seeking stays on the article clip. If the MP4 fails to load, the site player remains available. |
 
-The global video selectors also cover Video.js and JW Player embeds. For Video.js, Clean Media recognises `.video-js` players and wrappers around `video.vjs-tech`. The Video.js Play button stays available until playback starts, then Firefox's controls take over.
+The global video selectors cover Video.js, MediaElement.js, Plyr, and JW Player. Clean Media recognises `.video-js` players and wrappers around `video.vjs-tech`, as well as MediaElement.js players with `.mejs__container` or the older `.mejs-container` class. The Video.js Play button stays available until playback starts. For MediaElement.js and Plyr's HTML5 video mode, Firefox provides the Play button and seek bar as soon as the video has a source.
 
 The global image defaults match classes containing `thumbnail` and the gallery markup below. Selector-based expansion still requires a link to a loadable image.
 
@@ -179,6 +179,6 @@ URL replacement rules accept an optional boolean `resizeWrapper`, which defaults
 
 Each video rule can set `useNativeVideoControls` (defaults to `true`), `keepOriginalVideo` (defaults to `false`), and `preferVideoSources` (defaults to `true`). The first matching rule wins. Exact-site rules come first, followed by wildcard rules from most to least specific, then global rules. The bundled catch-all `video` rule prefers nested sources while leaving the controls on otherwise unmatched videos alone. Older backups with video toggles at the site or global level are upgraded on import.
 
-A video rule requires `selector` and accepts optional `hideControls` and `leaveSiteControlsOnWhen` selectors. The optional `publishedFile` fallback uses `clipIdSelector`, `clipIdAttribute` (defaults to `id`), `clipIdPattern`, and `fileUrlPattern`. The first capture group of both patterns must identify the same clip. Older backups with string video selectors still load.
+A video rule requires `selector` and accepts optional `hideControls` and `leaveSiteControlsOnWhen` selectors. Set `showNativeControlsEarly` to `true` to use Firefox controls as soon as the video has a source. The optional `publishedFile` fallback uses `clipIdSelector`, `clipIdAttribute` (defaults to `id`), `clipIdPattern`, and `fileUrlPattern`. The first capture group of both patterns must identify the same clip. Older backups with string video selectors still load.
 
 `enhancedVideoControls` is an optional video rule setting. Use `true` for the built-in shortcut steps and playback memory, or provide an object with any of `overlayParentSelector`, `saveKey`, `arrowSeekSeconds` (default `5`), `jlSeekSeconds` (default `10`), and `volumeStep` (default `0.1`, or 10 percentage points). Use `false` or omit it to turn it off for that rule. Older backups with a separate enhanced-controls setting are upgraded on import.
