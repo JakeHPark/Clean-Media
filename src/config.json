@@ -18,8 +18,8 @@
     ],
     "videos": [
       {
-        "selector": ".video-js, :has(> video.vjs-tech)",
-        "hideControls": ".vjs-control-bar, .vjs-big-play-button, .vjs-poster, .vjs-loading-spinner",
+        "selector": ".video-js, .vjs-mobile-ui, :has(> video.vjs-tech)",
+        "hideControls": ".vjs-control-bar, .vjs-big-play-button, .vjs-poster, .vjs-loading-spinner, .vjs-touch-overlay",
         "leaveSiteControlsOnWhen": ".vjs-ad-playing, .vjs-ad-loading, .vjs-error"
       },
       {
