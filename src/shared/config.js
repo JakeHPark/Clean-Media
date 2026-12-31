@@ -1,5 +1,6 @@
 const storageKey = "config";
-const ruleTypes = ["images", "videos", "rewrites"];
+const ruleTypes = ["images", "imageLinks", "videos", "rewrites"];
+const imageLinkStyleKeys = ["hide", "restoreBrightness", "clearShadow", "clearBackdrop", "stopMotion"];
 const videoToggleDefaults = { useNativeVideoControls: true, keepOriginalVideo: false, preferVideoSources: true };
 const videoRuleToggleDefaults = { ...videoToggleDefaults, showNativeControlsEarly: false };
 const videoSelectors = ["selector", "hideControls", "leaveSiteControlsOnWhen"];
@@ -48,6 +49,13 @@ function patternError(pattern, flags) {
   } catch (error) {
     return error.message;
   }
+}
+
+function hoverSelectorError(value) {
+  if (typeof value !== "string" || !value.includes("&")) {
+    return "Use & to refer to the matched image link.";
+  }
+  return selectorError(value.replaceAll("&", "[data-clean-media-direct-image-link]"));
 }
 
 function validateRewrites(value, path) {
@@ -190,6 +198,25 @@ function validateRules(value, path, site = false) {
     images: validateImageRules(Object.hasOwn(value, "images") ? value.images : [], path + ".images"),
     videos: validateVideoRules(Object.hasOwn(value, "videos") ? value.videos : [], path + ".videos")
   };
+  if (Object.hasOwn(value, "imageLinks")) {
+    if (!Array.isArray(value.imageLinks)) {
+      throw new Error(path + ".imageLinks must be an array of link rules.");
+    }
+    result.imageLinks = value.imageLinks.map((rule, index) => {
+      if (!isObject(rule) || Object.keys(rule).some((key) => !["selector", "hoverStyles"].includes(key))
+          || selectorError(rule.selector)) {
+        throw new Error(path + ".imageLinks[" + index + "] must have a valid link selector.");
+      }
+      if (Object.hasOwn(rule, "hoverStyles")) {
+        if (!isObject(rule.hoverStyles) || Object.entries(rule.hoverStyles).some(([key, value]) =>
+          !imageLinkStyleKeys.includes(key) || hoverSelectorError(value))) {
+          throw new Error(path + ".imageLinks[" + index + "] has invalid hover styles.");
+        }
+        return { selector: rule.selector.trim(), hoverStyles: rule.hoverStyles };
+      }
+      return { selector: rule.selector.trim() };
+    });
+  }
   if (Object.hasOwn(value, "rewrites")) {
     result.rewrites = validateRewrites(value.rewrites, path + ".rewrites");
   }
@@ -231,6 +258,7 @@ function ruleScopes(config) {
 async function readBundledConfig() {
   const response = await fetch(browser.runtime.getURL("config.json"));
   const source = await response.json();
+  const { imageLayout, ...config } = source;
   const ids = new Set();
   const idsByScope = new Map();
   for (const [host, scope] of ruleScopes(source)) {
@@ -247,7 +275,17 @@ async function readBundledConfig() {
       if (scope[type]) scope[type] = scope[type].map(({ id, ...rule }) => rule);
     }
   }
-  const rules = validateConfig(source);
+  const rules = validateConfig(config);
+  const layout = imageLayout ?? {};
+  if (!isObject(layout)
+      || ["captionSelector", "wrapperSelector", "autoHeightSelector"].some((key) =>
+        Object.hasOwn(layout, key) && selectorError(layout[key]))
+      || (Object.hasOwn(layout, "partialGalleries") && (!Array.isArray(layout.partialGalleries)
+        || layout.partialGalleries.some((gallery) =>
+          !isObject(gallery) || selectorError(gallery.selector) || selectorError(gallery.itemSelector))))) {
+    throw new Error("Invalid built-in image layout settings.");
+  }
+  rules.imageLayout = layout;
   for (const [host, scope] of ruleScopes(rules)) {
     for (const type of ruleTypes) {
       (scope[type] ?? []).forEach((rule, index) => { rule.id = idsByScope.get(host)[type][index]; });
@@ -438,6 +476,8 @@ function rulesFor(config, hostname, defaults = { global: {}, sites: {} }) {
   const siteRules = (type, hosts) => hosts.flatMap((host) => rules(type, config.sites[host], defaults.sites[host]));
   return {
     images: [...siteRules("images", priorities), ...rules("images", config.global, defaults.global)],
+    imageLayout: defaults.imageLayout ?? {},
+    imageLinks: [...siteRules("imageLinks", priorities), ...rules("imageLinks", config.global, defaults.global)],
     videos: [...siteRules("videos", priorities), ...rules("videos", config.global, defaults.global)],
     rewrites: [...rules("rewrites", config.global, defaults.global),
       ...siteRules("rewrites", [...new Set([...sites, ...builtinSites].map(([host]) => host))])]

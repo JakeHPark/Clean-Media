@@ -31,6 +31,7 @@ function draftFor(host) {
     const draft = {
       defaultChanges: {},
       images: (saved?.images ?? []).map((rule) => ({ ...rule })),
+      imageLinks: (saved?.imageLinks ?? []).map((rule) => ({ ...rule })),
       videos: (saved?.videos ?? []).map((rule) => ({ ...rule })),
       rewrites: (saved?.rewrites ?? []).map((rule) => ({ ...rule }))
     };
@@ -219,6 +220,35 @@ function imageRow(items, index) {
   return row;
 }
 
+function imageLinkRow(items, index) {
+  const row = document.querySelector("#image-link-row").content.firstElementChild.cloneNode(true);
+  const rule = items[index];
+  const selector = row.elements.selector;
+  row.querySelector("legend").textContent = "Image link rule " + (index + 1);
+  selector.value = rule.selector;
+  for (const key of imageLinkStyleKeys) row.elements[key].value = rule.hoverStyles?.[key] ?? "";
+  function syncRule() {
+    rule.selector = selector.value;
+    selector.setCustomValidity(selectorError(selector.value));
+    const styles = {};
+    for (const key of imageLinkStyleKeys) {
+      const input = row.elements[key];
+      const value = input.value.trim();
+      input.setCustomValidity(value ? hoverSelectorError(value) : "");
+      if (value) styles[key] = value;
+    }
+    if (Object.keys(styles).length) rule.hoverStyles = styles;
+    else delete rule.hoverStyles;
+  }
+  row.addEventListener("input", syncRule);
+  row.addEventListener("invalid", (event) => {
+    const details = event.target.closest("details");
+    if (details) details.open = true;
+  }, true);
+  syncRule();
+  return row;
+}
+
 function rewriteRow(items, index) {
   const row = document.querySelector("#rewrite-row").content.firstElementChild.cloneNode(true);
   const rule = items[index];
@@ -256,14 +286,15 @@ function rewriteRow(items, index) {
   return row;
 }
 
+const renderRows = { images: imageRow, imageLinks: imageLinkRow, videos: videoRow, rewrites: rewriteRow };
+
 function renderList(type) {
   const list = document.querySelector("#" + type);
   const items = draftFor(scope.value)[type];
-  const renderRow = { images: imageRow, videos: videoRow, rewrites: rewriteRow }[type];
   list.replaceChildren(...items.map((item, index) => {
-    const row = renderRow(items, index);
+    const row = renderRows[type](items, index);
     const remove = row.querySelector(".remove-rule");
-    const name = { images: "image rule", videos: "video rule", rewrites: "replacement" }[type];
+    const name = { images: "image rule", imageLinks: "image link rule", videos: "video rule", rewrites: "replacement" }[type];
     remove.setAttribute("aria-label", "Remove " + name + " " + (index + 1));
     remove.addEventListener("click", () => removeRule(type, index));
     return row;
@@ -277,7 +308,6 @@ function renderBundledRules(type) {
   const section = document.querySelector("#bundled-" + type);
   section.hidden = !entries.length;
   const draft = draftFor(host);
-  const renderRow = { images: imageRow, videos: videoRow, rewrites: rewriteRow }[type];
   section.querySelector(".rule-list").replaceChildren(...entries.map(({ id, ...rule }) => {
     const item = document.querySelector("#bundled-row").content.firstElementChild.cloneNode(true);
     const title = rule.selector ?? rule.pattern;
@@ -286,7 +316,7 @@ function renderBundledRules(type) {
     toggle.setAttribute("aria-label", "Enable built-in rule " + title);
     toggle.checked = draft.defaultChanges[id] ?? !config.disabledDefaults.includes(id);
     toggle.addEventListener("change", () => { draft.defaultChanges[id] = toggle.checked; });
-    const reference = renderRow([structuredClone(rule)], 0);
+    const reference = renderRows[type]([structuredClone(rule)], 0);
     reference.disabled = true;
     reference.querySelector(".row-actions").remove();
     reference.querySelector("legend").textContent = "Built-in settings";
@@ -303,7 +333,7 @@ function renderBundledRules(type) {
 for (const button of document.querySelectorAll(".add-rule")) {
   button.addEventListener("click", () => {
     const { type } = button.dataset;
-    const blank = { images: { selector: "", wrapper: "auto" }, videos: { selector: "" }, rewrites: { pattern: "", replacement: "" } };
+    const blank = { images: { selector: "", wrapper: "auto" }, imageLinks: { selector: "" }, videos: { selector: "" }, rewrites: { pattern: "", replacement: "" } };
     const items = draftFor(scope.value)[type];
     const catchAll = type === "videos" ? items.findIndex(({ selector }) => selector === "video") : -1;
     const index = catchAll < 0 ? items.length : catchAll;

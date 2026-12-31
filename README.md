@@ -5,6 +5,7 @@ Expand gallery thumbnails to full size and clean up bloated video controls. Clea
 ## Features
 
 - **Full-size images.** Replace linked thumbnails with the original images, resize their wrappers and captions, and wrap gallery items to fit the page.
+- **Direct image links.** Open linked image files in Firefox, bypass gallery lightboxes, and hide hover decorations. This is independent of thumbnail expansion.
 - **Image URL rewrites.** Use regular expressions to recover originals from thumbnail URLs, including built-in rules for Wikimedia and Pixhost.
 - **Firefox video controls.** Replace site players’ custom controls and restore the native context menu. Built-in rules cover Video.js and PeerTube’s mobile controls, MediaElement.js, Plyr, JW Player, and New York Post embeds.
 - **Playback fixes.** Prefer a video’s nested source when the main URL points elsewhere, or use a separate Firefox player to keep the same clip playing while you seek.
@@ -35,6 +36,14 @@ Under **Image rules**, add a rule with a CSS selector such as `img[class*="thumb
 | **Off** | Replaces the image while keeping the site’s wrapper dimensions. |
 
 The first matching image rule chooses the wrapper mode. The built-in WordPress attachment rule selects the nearest `.wp-caption` wrapper when there is one. WordPress captions and figure captions wrap under the expanded image.
+
+### Open images directly
+
+Direct image link rules let Firefox open the linked image file using its normal navigation. They can also remove hover effects such as zoom icons and dimming. Links to other pages keep their usual behavior.
+
+Under **Open images directly**, choose **Add image link rule** and enter a CSS selector for the links. Use **Advanced hover effects** if you also want to remove visual effects. To keep a gallery’s lightbox and hover styling, turn off its entry under **Built-in image link rules** and save. Thumbnail expansion is controlled separately under **Image rules**.
+
+The bundled FooGallery rule is one example. It removes the zoom icon and dimming from links that open the image file directly.
 
 ### URL replacements
 
@@ -169,6 +178,7 @@ Managed settings can be exported. Edit the managed configuration file to change 
 
 - `disabledDefaults` stores stable IDs from `src/config.json`. An exact site’s `enabled` setting overrides broader wildcard toggles. [Built-in rule IDs](src/config.json)
 - Image rules take `selector` and an optional `wrapper`. Use `"auto"`, `"off"`, or an object with a wrapper `selector`. The default is `"auto"`.
+- `imageLinks` rules take a `selector` for links that should open image files directly. Optional `hoverStyles` selectors use `&` for the matched link. Use `hide` to remove an icon or overlay, `restoreBrightness` to clear filters and opacity, `clearShadow` to remove shadows, `clearBackdrop` to clear backgrounds and shadows, or `stopMotion` to stop animations and transitions on the selected layers.
 - Replacements take `pattern` and `replacement`, with optional `flags`, `excludeSelector`, and `resizeWrapper` (default `true`).
 - Video rules take `selector`. The defaults are `useNativeVideoControls: true`, `preferVideoSources: true`, `keepOriginalVideo: false`, and `showNativeControlsEarly: false`. Optional selectors are `hideControls` and `leaveSiteControlsOnWhen`.
 - `enhancedVideoControls` accepts `true` for the defaults or an object with `saveKey`, `overlayParentSelector`, `arrowSeekSeconds`, `jlSeekSeconds`, and `volumeStep`. The default steps are `5` seconds, `10` seconds, and `0.1` respectively. Omit it or use `false` to keep enhanced controls off for that rule.
@@ -187,3 +197,7 @@ web-ext run --target firefox-android --adb-device DEVICE_ID --firefox-apk org.mo
 ```
 
 Use `org.mozilla.fenix` for Nightly or `org.mozilla.firefox_beta` for Beta. For Wi-Fi setup and NixOS details, see the [wireless ADB guide](https://gist.github.com/JakeHPark/a908ba5f61a9a9fb28159b1297d52350).
+
+## Contributing
+
+Keep site- and plugin-specific hostnames, selectors, URL patterns, and layout options in the bundled configuration. Do not hardcode them in JavaScript, CSS, or UI markup. Implement reusable behavior in code and select it through configuration. Keep built-in rule IDs stable so updates preserve users’ enabled and disabled settings. [Bundled configuration](src/config.json)

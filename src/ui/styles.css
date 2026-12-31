@@ -282,6 +282,7 @@ button:disabled {
 }
 
 .image-row,
+.image-link-row,
 .video-row,
 .rewrite-row {
   border: 1px solid var(--line);

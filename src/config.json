@@ -1,4 +1,10 @@
 {
+  "imageLayout": {
+    "captionSelector": ".wp-caption > .wp-caption-text, li.gallerybox > .gallerytext",
+    "wrapperSelector": "li.gallerybox",
+    "autoHeightSelector": "li.gallerybox > .thumb",
+    "partialGalleries": [{ "selector": "ul.gallery", "itemSelector": "li.gallerybox" }]
+  },
   "global": {
     "images": [
       {
@@ -15,6 +21,19 @@
       { "id": "photoswipe", "selector": "a[data-pswp-width][data-pswp-height] img" },
       { "id": "fancybox", "selector": "a[data-fancybox] img" },
       { "id": "blogger-images", "selector": "img[src*=\"blogger.googleusercontent.com\"]" }
+    ],
+    "imageLinks": [
+      {
+        "id": "foogallery-direct-image",
+        "selector": "a.fg-thumb[href]:has(img.fg-image)",
+        "hoverStyles": {
+          "hide": "& .fg-image-overlay, .fg-item-inner:has(> &) .fg-caption-inner::before",
+          "restoreBrightness": ".fg-item-inner:has(> &):hover, .fg-item-inner:hover > &, .fg-item-inner:hover > & :is(.fg-image-wrap, .fg-image)",
+          "clearShadow": ".fg-item-inner:hover > & .fg-image-wrap",
+          "clearBackdrop": ".fg-item-inner:has(> &):hover :is(.fg-caption, .fg-caption-inner), .fg-item-inner:has(> &):hover::after, &:hover::before, &:hover::after, &:hover .fg-image-wrap::before, &:hover .fg-image-wrap::after",
+          "stopMotion": ".fg-item-inner:has(> &), .fg-item-inner:has(> &)::after, .fg-item-inner:has(> &) :is(.fg-caption, .fg-caption-inner), &, &::before, &::after, & :is(.fg-image-wrap, .fg-image, .fg-image-overlay), & .fg-image-wrap::before, & .fg-image-wrap::after"
+        }
+      }
     ],
     "videos": [
       {

@@ -68,6 +68,13 @@
           <button type="button" class="add-rule" data-type="images">Add image rule</button>
           <details id="bundled-images" class="bundled-rules" hidden><summary>Built-in image rules</summary><div class="rule-list"></div></details>
         </section>
+        <section class="card rule-group" aria-labelledby="image-links-title">
+          <h3 id="image-links-title">Open images directly</h3>
+          <p>Open linked image files with Firefox’s normal link behaviour. Turn off a built-in rule to keep the site’s lightbox.</p>
+          <div id="imageLinks" class="rule-list"></div>
+          <button type="button" class="add-rule" data-type="imageLinks">Add image link rule</button>
+          <details id="bundled-imageLinks" class="bundled-rules" hidden><summary>Built-in image link rules</summary><div class="rule-list"></div></details>
+        </section>
         <section class="card rule-group" aria-labelledby="videos-title">
           <h3 id="videos-title">Video settings</h3>
           <p>Choose how Clean Media handles each player.</p>
@@ -220,12 +227,36 @@
         </label>
         <label class="wrapper-selector" hidden>
           Wrapper selector
-          <input name="wrapperSelector" type="text" spellcheck="false" placeholder=".wp-caption" disabled required>
+          <input name="wrapperSelector" type="text" spellcheck="false" placeholder=".image-caption" disabled required>
           <small>If no ancestor matches, use automatic sizing.</small>
         </label>
         <div class="row-actions">
           <button type="button" class="move-up">Move up</button>
           <button type="button" class="move-down">Move down</button>
+          <button type="button" class="remove-rule">Remove</button>
+        </div>
+      </fieldset>
+    </template>
+
+    <template id="image-link-row">
+      <fieldset class="image-link-row">
+        <legend></legend>
+        <label>
+          Link selector
+          <input name="selector" type="text" spellcheck="false" placeholder="a.gallery-image" required>
+        </label>
+        <details>
+          <summary>Advanced hover effects</summary>
+          <div class="enhanced-fields">
+            <p>Use <code>&amp;</code> to refer to the matched link. Leave a field blank to keep that effect.</p>
+            <label>Hide elements or icons <input name="hide" type="text" spellcheck="false" placeholder="&amp; .zoom-icon"></label>
+            <label>Remove dimming filters <input name="restoreBrightness" type="text" spellcheck="false" placeholder="&amp;:hover img"></label>
+            <label>Remove shadows <input name="clearShadow" type="text" spellcheck="false"></label>
+            <label>Clear overlay backgrounds <input name="clearBackdrop" type="text" spellcheck="false"></label>
+            <label>Stop animations and transitions <input name="stopMotion" type="text" spellcheck="false" placeholder="&amp; img"></label>
+          </div>
+        </details>
+        <div class="row-actions">
           <button type="button" class="remove-rule">Remove</button>
         </div>
       </fieldset>

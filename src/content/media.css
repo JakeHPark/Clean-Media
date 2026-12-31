@@ -36,14 +36,13 @@ img[data-clean-media-image] {
 }
 
 figure:is([data-clean-media-image-wrapper], [data-clean-media-gallery-item]) > figcaption,
-.wp-caption:is([data-clean-media-image-wrapper], [data-clean-media-gallery-item]) > .wp-caption-text,
-li.gallerybox:is([data-clean-media-image-wrapper], [data-clean-media-gallery-item]) > .gallerytext {
+[data-clean-media-gallery-caption] {
   /* Wrap captions to the image width without letting the text size the wrapper. */
   contain: inline-size !important;
   overflow-wrap: anywhere !important;
 }
 
-li.gallerybox > .thumb[data-clean-media-image-wrapper] {
+[data-clean-media-auto-height] {
   height: auto !important;
   max-height: none !important;
 }
@@ -65,7 +64,7 @@ li.gallerybox > .thumb[data-clean-media-image-wrapper] {
 }
 
 /* Keep full-size tiles on their own rows while the remaining thumbnails load. */
-ul.gallery[data-clean-media-gallery]:has(> li.gallerybox:not([data-clean-media-gallery-item])) {
+[data-clean-media-partial-gallery] {
   display: block !important;
 }
 

@@ -1,8 +1,12 @@
 (() => {
   const imageMarker = "data-clean-media-image";
+  const directImageLinkMarker = "data-clean-media-direct-image-link";
   const imageWrapperMarker = "data-clean-media-image-wrapper";
   const galleryMarker = "data-clean-media-gallery";
   const galleryItemMarker = "data-clean-media-gallery-item";
+  const galleryCaptionMarker = "data-clean-media-gallery-caption";
+  const autoHeightMarker = "data-clean-media-auto-height";
+  const partialGalleryMarker = "data-clean-media-partial-gallery";
   const videoMarker = "data-clean-media-video";
   const videoPathMarker = "data-clean-media-video-path";
   const overlayMarker = "data-clean-media-overlay";
@@ -17,8 +21,12 @@
   let lazyImages;
   let activeImageProbes = 0;
   let activeImageWrappers = new Set();
+  let activeImageLinks = new Set();
   let activeGalleries = new Set();
   let activeGalleryItems = new Set();
+  let activeGalleryCaptions = new Set();
+  let activeAutoHeightWrappers = new Set();
+  let activePartialGalleries = new Set();
   let activeVideos = new Set();
   let activeVideoPaths = new Set();
   let hiddenOverlays = new Set();
@@ -38,6 +46,62 @@
       return { href: url.href, knownImage };
     }
     return null;
+  }
+
+  function isDirectImageLink(link) {
+    const url = URL.parse(link.href);
+    if (!url || url.username || url.password) {
+      return false;
+    }
+    const image = linkedImage(url, link);
+    return image?.knownImage || Boolean(image && Array.from(link.querySelectorAll("img")).some((img) =>
+      img.currentSrc === image.href && img.naturalWidth > 0));
+  }
+
+  function openImageLinkNormally(event, selectors) {
+    const link = event.composedPath().find((node) => node instanceof HTMLAnchorElement && node.hasAttribute("href"));
+    if (link?.matches(selectors) && isDirectImageLink(link)) {
+      // Bypass the lightbox while leaving navigation and modifier keys to Firefox.
+      event.stopImmediatePropagation();
+    }
+  }
+
+  function patchImageLinks(selectors, rules) {
+    const links = new Set();
+    for (const link of document.querySelectorAll(selectors)) {
+      if (!(link instanceof HTMLAnchorElement) || !link.hasAttribute("href") || !isDirectImageLink(link)) {
+        continue;
+      }
+      const ruleIndex = String(rules.findIndex(({ selector }) => link.matches(selector)));
+      if (link.getAttribute(directImageLinkMarker) !== ruleIndex) {
+        link.setAttribute(directImageLinkMarker, ruleIndex);
+      }
+      links.add(link);
+    }
+    for (const link of activeImageLinks) {
+      if (!links.has(link)) link.removeAttribute(directImageLinkMarker);
+    }
+    activeImageLinks = links;
+  }
+
+  function addImageLinkStyles(rules) {
+    const declarations = {
+      hide: "display: none !important;",
+      restoreBrightness: "filter: none !important; opacity: 1 !important;",
+      clearShadow: "box-shadow: none !important;",
+      clearBackdrop: "background: transparent !important; box-shadow: none !important;",
+      stopMotion: "transition: none !important; animation: none !important;"
+    };
+    const sheet = new CSSStyleSheet();
+    sheet.insertRule("@layer clean-media-image-links {}");
+    const layer = sheet.cssRules[0];
+    for (const [index, rule] of rules.entries()) {
+      for (const [effect, selector] of Object.entries(rule.hoverStyles ?? {})) {
+        const scoped = selector.replaceAll("&", `[${directImageLinkMarker}="${index}"]`);
+        layer.insertRule(`${scoped} { ${declarations[effect]} }`, layer.cssRules.length);
+      }
+    }
+    if (layer.cssRules.length) document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   }
 
   function rewriteURL(url, rewrites) {
@@ -180,27 +244,27 @@
     }
   }
 
-  function galleryChildren(element) {
+  function galleryChildren(element, captionSelector) {
     return [...element.childNodes].filter((child) => {
       if (child instanceof Element) {
         return child.localName !== "br"
           && !(element.localName === "figure" && child.localName === "figcaption")
-          && !(element.classList.contains("wp-caption") && child.classList.contains("wp-caption-text"))
-          && !(element.matches("li.gallerybox") && child.classList.contains("gallerytext"))
+          && !child.matches(captionSelector)
           && getComputedStyle(child).display !== "none";
       }
       return child.nodeType === Node.TEXT_NODE && child.textContent.trim() !== "";
     });
   }
 
-  function addImageWrappers(wrappers, start, setting, layoutChildren) {
+  function addImageWrappers(wrappers, start, setting, layoutChildren, wrapperSelector) {
     const matched = setting?.selector && start.parentElement?.closest(setting.selector);
     if (matched && !matched.matches("html, body")) {
       wrappers.add(matched);
     }
     for (let item = start; item.parentElement && item.parentElement !== matched; item = item.parentElement) {
       const parent = item.parentElement;
-      if (!parent.matches(":is(div, figure, span, li.gallerybox):not([role]:not([role=figure], [role=presentation], [role=none]))")) {
+      if ((!parent.matches("div, figure, span") && !parent.matches(wrapperSelector))
+          || parent.matches("[role]:not([role=figure], [role=presentation], [role=none])")) {
         break;
       }
       const children = layoutChildren(parent);
@@ -216,13 +280,15 @@
     }
   }
 
-  function patchImageLayout() {
+  function patchImageLayout({
+    captionSelector = ":not(*)", wrapperSelector = ":not(*)", autoHeightSelector = ":not(*)", partialGalleries = []
+  } = {}) {
     const wrappers = new Set();
     const candidates = new Map();
     const childrenByParent = new Map();
     function layoutChildren(parent) {
       if (!childrenByParent.has(parent)) {
-        childrenByParent.set(parent, galleryChildren(parent));
+        childrenByParent.set(parent, galleryChildren(parent, captionSelector));
       }
       return childrenByParent.get(parent);
     }
@@ -233,7 +299,7 @@
       const off = setting === "off";
       const start = link ?? img.closest("picture") ?? img;
       if (state.ready && !off && (link || state.rule || state.resizeWrapper)) {
-        addImageWrappers(wrappers, start, setting, layoutChildren);
+        addImageWrappers(wrappers, start, setting, layoutChildren, wrapperSelector);
       }
       const path = [];
       for (let item = link; item?.parentElement; item = item.parentElement) {
@@ -261,11 +327,12 @@
 
     const galleries = new Set();
     const galleryItems = new Set();
+    const partial = new Map();
     for (const [parent, paths] of candidates) {
       const children = layoutChildren(parent);
-      const mediaWikiGallery = parent.matches("ul.gallery")
-        && children.every((child) => child instanceof Element && child.matches("li.gallerybox"));
-      if (!mediaWikiGallery && (paths.size < 2 || !children.every((child) => paths.has(child) && !paths.get(child).off))) {
+      const layout = partialGalleries.find(({ selector, itemSelector }) => parent.matches(selector)
+        && children.every((child) => child instanceof Element && child.matches(itemSelector)));
+      if (!layout && (paths.size < 2 || !children.every((child) => paths.has(child) && !paths.get(child).off))) {
         continue;
       }
       for (const { path, ready, off } of paths.values()) {
@@ -273,17 +340,37 @@
           continue;
         }
         galleries.add(parent);
+        if (layout) partial.set(parent, layout.itemSelector);
         for (const item of path) {
           galleryItems.add(item);
         }
       }
     }
+    const captions = new Set();
+    for (const wrapper of new Set([...wrappers, ...galleryItems])) {
+      for (const child of wrapper.children) {
+        if (child.matches(captionSelector)) captions.add(child);
+      }
+    }
+    const autoHeight = new Set([...wrappers].filter((wrapper) => wrapper.matches(autoHeightSelector)));
+    const partialRows = new Set();
+    for (const [gallery, itemSelector] of partial) {
+      if ([...gallery.children].some((item) => item.matches(itemSelector) && !galleryItems.has(item))) {
+        partialRows.add(gallery);
+      }
+    }
     updateMarkers(activeImageWrappers, wrappers, imageWrapperMarker);
     updateMarkers(activeGalleries, galleries, galleryMarker);
     updateMarkers(activeGalleryItems, galleryItems, galleryItemMarker);
+    updateMarkers(activeGalleryCaptions, captions, galleryCaptionMarker);
+    updateMarkers(activeAutoHeightWrappers, autoHeight, autoHeightMarker);
+    updateMarkers(activePartialGalleries, partialRows, partialGalleryMarker);
     activeImageWrappers = wrappers;
     activeGalleries = galleries;
     activeGalleryItems = galleryItems;
+    activeGalleryCaptions = captions;
+    activeAutoHeightWrappers = autoHeight;
+    activePartialGalleries = partialRows;
   }
 
   function probeImages(schedulePatch) {
@@ -322,7 +409,7 @@
     }
   }
 
-  function patchImages(rules, selectors, rewrites, schedulePatch) {
+  function patchImages(rules, selectors, rewrites, layout, schedulePatch) {
     for (const [img, state] of imageStates) {
       if (!img.isConnected) {
         restoreImage(img, state);
@@ -370,7 +457,7 @@
         lazyImages.observe(img);
       }
     }
-    patchImageLayout();
+    patchImageLayout(layout);
     probeImages(schedulePatch);
   }
 
@@ -530,6 +617,13 @@
     if (!rules) {
       return;
     }
+    const imageLinks = rules.imageLinks.map(({ selector }) => selector).join(", ");
+    if (imageLinks) {
+      addImageLinkStyles(rules.imageLinks);
+      for (const name of ["click", "auxclick"]) {
+        window.addEventListener(name, (event) => openImageLinkNormally(event, imageLinks), true);
+      }
+    }
     const imageSelectors = rules.images.map(({ selector }) => selector).join(", ");
     const hasVideoRules = rules.videos.some((rule) =>
       rule.useNativeVideoControls !== false || rule.keepOriginalVideo
@@ -540,7 +634,7 @@
       resizeWrapper,
       excludeSelector
     }));
-    if (!imageSelectors && !hasVideoRules && !rewrites.length) {
+    if (!imageSelectors && !imageLinks && !hasVideoRules && !rewrites.length) {
       return;
     }
     const refreshEnhancedVideo = rules.videos.some((rule) => rule.enhancedVideoControls) ? enhanceVideoControls() : null;
@@ -549,7 +643,10 @@
     function patch() {
       scheduled = false;
       if (imageSelectors || rewrites.length) {
-        patchImages(rules.images, imageSelectors, rewrites, schedulePatch);
+        patchImages(rules.images, imageSelectors, rewrites, rules.imageLayout, schedulePatch);
+      }
+      if (imageLinks) {
+        patchImageLinks(imageLinks, rules.imageLinks);
       }
       if (hasVideoRules) {
         patchVideos(rules, schedulePatch, refreshEnhancedVideo);
@@ -566,7 +663,9 @@
       }
     }
     const markers = new Set([
-      imageMarker, imageWrapperMarker, galleryMarker, galleryItemMarker, videoMarker, videoPathMarker, overlayMarker, playerControlsMarker,
+      imageMarker, directImageLinkMarker, imageWrapperMarker, galleryMarker, galleryItemMarker,
+      galleryCaptionMarker, autoHeightMarker, partialGalleryMarker,
+      videoMarker, videoPathMarker, overlayMarker, playerControlsMarker,
       articleWrapperMarker, articleEmbedMarker, articleVideoMarker
     ]);
     const observer = new MutationObserver((changes) => {
@@ -618,9 +717,12 @@
         }, { capture: true, passive: true });
       }
     }
-    if (rewrites.length) {
+    if (imageLinks || rewrites.length) {
       document.addEventListener("load", (event) => {
-        if (event.target instanceof HTMLImageElement && !event.target.hasAttribute(imageMarker)) {
+        if (event.target instanceof HTMLImageElement && (
+          (imageLinks && event.target.closest("a[href]")?.matches(imageLinks))
+          || (rewrites.length && !event.target.hasAttribute(imageMarker))
+        )) {
           schedulePatch();
         }
       }, true);
