@@ -178,13 +178,12 @@ Managed settings can be exported. Edit the managed configuration file to change 
 
 ## Test a local build
 
-Run `web-ext run --source-dir src` from the repo root for desktop Firefox.
+Run `web-ext run` from the repo root for desktop Firefox.
 
 On Android, enable **USB debugging** in Developer options and **Remote debugging via USB** in Firefox. Connect the phone, approve the prompt, and use the ID from the first column of `adb devices`.
 
 ```bash
-web-ext run --source-dir src --target firefox-android \
-  --adb-device DEVICE_ID --firefox-apk org.mozilla.firefox
+web-ext run --target firefox-android --adb-device DEVICE_ID --firefox-apk org.mozilla.firefox
 ```
 
 Use `org.mozilla.fenix` for Nightly or `org.mozilla.firefox_beta` for Beta. For Wi-Fi setup and NixOS details, see the [wireless ADB guide](https://gist.github.com/JakeHPark/a908ba5f61a9a9fb28159b1297d52350).
