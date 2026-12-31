@@ -2,16 +2,6 @@
 
 Expand gallery thumbnails to full size and clean up bloated video controls. Also comes with enhanced video controls, including remembering position, seeking with `j` and `l`, and pausing with the space bar.
 
-Clean Media is a Firefox extension for replacing linked thumbnails with the original image and using Firefox’s native video controls. You can customise its rules globally or per site, and disable it for any site from the toolbar.
-
-## Settings and backups
-
-- Use the popup to enable or disable Clean Media on the current hostname. Changing the toggle reloads the current tab.
-- Choose **Edit site settings** for the current hostname or use the gear icon for global settings. The settings page also lets you add and edit other hostnames. CSS selectors and regular expressions are validated before saving. Refresh open pages after saving.
-- Open a **Built-in rules** list under images, videos, or URL replacements to inspect the rules shipped with Clean Media. Turn individual rules on or off, or choose **Copy to custom rules** to make an editable copy. Choose **Save settings** to apply changes. The built-in rules update with the extension.
-- Open **Import, export, or reset settings** to back up custom rules, site toggles, and the IDs of built-in rules you turned off. **Import JSON** validates the entire file before replacing the saved configuration. Export first if you want to keep a backup, and save any drafts you want included. Managed settings can be exported and are edited through their source file.
-- Choose **Reset to defaults…** and confirm to restore the bundled rules. This clears custom global and site settings, site toggles, and unsaved edits. Refresh open pages to apply the defaults.
-
 ![Screenshot](https://raw.githubusercontent.com/JakeHPark/Clean-Media/refs/heads/main/Screenshot.png)
 
 ## What Clean Media changes
@@ -121,6 +111,14 @@ The global image defaults match classes containing `thumbnail` and the gallery m
 | WooCommerce classic product gallery | `.woocommerce-product-gallery__image a img` |
 | PhotoSwipe | `a[data-pswp-width][data-pswp-height] img` |
 | Fancybox | `a[data-fancybox] img` |
+
+## Settings and backups
+
+- Use the popup to enable or disable Clean Media on the current hostname. Changing the toggle reloads the current tab.
+- Choose **Edit site settings** for the current hostname or use the gear icon for global settings. The settings page also lets you add and edit other hostnames. CSS selectors and regular expressions are validated before saving. Refresh open pages after saving.
+- Open a **Built-in rules** list under images, videos, or URL replacements to inspect the rules shipped with Clean Media. Turn individual rules on or off, or choose **Copy to custom rules** to make an editable copy. Choose **Save settings** to apply changes. The built-in rules update with the extension.
+- Open **Import, export, or reset settings** to back up custom rules, site toggles, and the IDs of built-in rules you turned off. **Import JSON** validates the entire file before replacing the saved configuration. Export first if you want to keep a backup, and save any drafts you want included. Managed settings can be exported and are edited through their source file.
+- Choose **Reset to defaults…** and confirm to restore the bundled rules. This clears custom global and site settings, site toggles, and unsaved edits. Refresh open pages to apply the defaults.
 
 ## Configuration format
 
