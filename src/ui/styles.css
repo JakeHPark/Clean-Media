@@ -237,6 +237,21 @@ button:disabled {
   margin-block-start: 0.75rem;
 }
 
+.bundled-rules {
+  margin-block-start: 1rem;
+}
+
+.bundled-rule {
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.55rem 0.65rem;
+  overflow-wrap: anywhere;
+}
+
+.bundled-rule > .row-actions {
+  margin-block: 0.55rem;
+}
+
 .add-rule {
   margin-block-start: 0.65rem;
 }

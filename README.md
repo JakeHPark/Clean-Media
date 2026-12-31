@@ -8,7 +8,8 @@ Clean Media is a Firefox extension for replacing linked thumbnails with the orig
 
 - Use the popup to enable or disable Clean Media on the current hostname. Changing the toggle reloads the current tab.
 - Choose **Edit site settings** for the current hostname or use the gear icon for global settings. The settings page also lets you add and edit other hostnames. CSS selectors and regular expressions are validated before saving. Refresh open pages after saving.
-- Open **Import, export, or reset settings** to download a plaintext JSON backup of all saved global and site rules, including site toggles. **Import JSON** validates the entire file before replacing the saved configuration. Export first if you want to keep a backup, and save any drafts you want included. Managed settings can be exported and are edited through their source file.
+- Open a **Built-in rules** list under images, videos, or URL replacements to inspect the rules shipped with Clean Media. Turn individual rules on or off, or choose **Copy to custom rules** to make an editable copy. Choose **Save settings** to apply changes. The built-in rules update with the extension.
+- Open **Import, export, or reset settings** to back up custom rules, site toggles, and the IDs of built-in rules you turned off. **Import JSON** validates the entire file before replacing the saved configuration. Export first if you want to keep a backup, and save any drafts you want included. Managed settings can be exported and are edited through their source file.
 - Choose **Reset to defaults…** and confirm to restore the bundled rules. This clears custom global and site settings, site toggles, and unsaved edits. Refresh open pages to apply the defaults.
 
 ![Screenshot](https://raw.githubusercontent.com/JakeHPark/Clean-Media/refs/heads/main/Screenshot.png)
@@ -105,7 +106,7 @@ Enhanced controls are off in the bundled global rules. To use them on one site, 
 | **DotoriTV** | Uses Firefox video controls and adds enhanced controls to the first `video` on `dotoritv.com` and its subdomains. Playback resumes by video ID from the `v` parameter in the page address. |
 | **New York Post** | Cleans up JW Player and Connatix controls on `nypost.com` and its subdomains. If the article publishes a playable MP4 matching the embedded clip, Clean Media uses a single native player after the main video starts so seeking stays on the article clip. If the MP4 fails to load, the site player remains available. |
 
-The global video selectors cover Video.js, MediaElement.js, Plyr, and JW Player. Clean Media recognises `.video-js` players and wrappers around `video.vjs-tech`, as well as MediaElement.js players with `.mejs__container` or the older `.mejs-container` class. The Video.js rule also covers its mobile UI plugin and removes the tap overlay once Firefox's controls take over. The Video.js Play button stays available until playback starts. For MediaElement.js and Plyr's HTML5 video mode, Firefox provides the Play button and seek bar as soon as the video has a source.
+The global video selectors cover Video.js, MediaElement.js, Plyr, and JW Player. The mobile Video.js rule hides the touch overlay and PeerTube’s mobile button overlay when Firefox takes over. On desktop Video.js, the site’s Play button stays available until playback starts. For mobile Video.js, MediaElement.js, and Plyr’s HTML5 video mode, Firefox provides the Play button and seek bar as soon as the video has a source.
 
 The global image defaults match classes containing `thumbnail` and the gallery markup below. Selector-based expansion still requires a link to a loadable image.
 
@@ -123,12 +124,15 @@ The global image defaults match classes containing `thumbnail` and the gallery m
 
 ## Configuration format
 
-The [bundled defaults](src/config.json) apply when there is no saved or managed configuration. Site rules add to global rules. Use a hostname such as `example.org` for that host alone or `*.example.org` for the root domain and all its subdomains. An exact site’s enable/disable toggle takes precedence over a matching wildcard toggle.
+The [built-in rules](src/config.json) come from the installed extension. Saved and managed configurations contain custom rules and a `disabledDefaults` list of IDs from the built-in file. For images and videos, custom rules take priority over built-in rules at the same scope. Site rules add to global rules. Use a hostname such as `example.org` for that host alone or `*.example.org` for the root domain and all its subdomains. An exact site’s enable/disable toggle takes precedence over a matching wildcard toggle.
 
-The import and export format is the same as the bundled config. For example:
+Older settings and backups that included copies of the built-in rules are converted automatically. Clean Media recognises unchanged copies and uses the current built-in versions. Edited and custom rules are kept. Built-in rules removed from older settings may need to be turned off again.
+
+Here is an example settings backup.
 
 ```json
 {
+  "disabledDefaults": ["pixhost"],
   "global": {
     "images": [
       { "selector": "img:is([class^=\"wp-image-\"], [class*=\" wp-image-\"])", "wrapper": { "selector": ".wp-caption" } },

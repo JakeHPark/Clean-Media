@@ -12,7 +12,6 @@
   const maxConcurrentImageProbes = 4;
   const imageStates = new Map();
   const nearbyImages = new WeakSet();
-  const guardedVideos = new WeakSet();
   const startedVideos = new WeakSet();
   const originalControls = new WeakMap();
   let lazyImages;
@@ -375,21 +374,6 @@
     probeImages(schedulePatch);
   }
 
-  function guardVideo(video) {
-    if (guardedVideos.has(video)) {
-      return;
-    }
-    guardedVideos.add(video);
-    for (const name of ["touchstart", "click", "mousedown", "pointerdown"]) {
-      video.addEventListener(name, (event) => {
-        if (video.hasAttribute(videoMarker)
-            && (name === "click" || video.parentElement?.hasAttribute(videoPathMarker))) {
-          event.stopPropagation();
-        }
-      });
-    }
-  }
-
   function updateMarkers(previous, next, marker) {
     for (const element of previous) {
       if (!next.has(element)) {
@@ -531,7 +515,6 @@
       if (!activeVideos.has(video)) {
         originalControls.set(video, video.controls);
       }
-      guardVideo(video);
       if (!video.controls) {
         video.controls = true;
       }
@@ -621,13 +604,19 @@
           schedulePatch();
         }, true);
       }
-      window.addEventListener("contextmenu", (event) => {
-        if (activeVideos.has(event.target)
-            || (event.target instanceof HTMLVideoElement && event.target.hasAttribute(articleVideoMarker))) {
-          // Stop player menus before their handlers can cancel Firefox's menu.
-          event.stopImmediatePropagation();
-        }
-      }, true);
+      const nativeControlEvents = [
+        "touchstart", "touchmove", "touchend", "touchcancel", "tap",
+        "pointerdown", "pointerup", "mousedown", "mouseup", "click", "dblclick", "contextmenu"
+      ];
+      for (const name of nativeControlEvents) {
+        window.addEventListener(name, (event) => {
+          if (activeVideos.has(event.target) || (name === "contextmenu"
+              && event.target instanceof HTMLVideoElement && event.target.hasAttribute(articleVideoMarker))) {
+            // Stop site handlers before they cancel touch defaults or handle the gesture themselves.
+            event.stopImmediatePropagation();
+          }
+        }, { capture: true, passive: true });
+      }
     }
     if (rewrites.length) {
       document.addEventListener("load", (event) => {

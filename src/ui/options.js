@@ -13,6 +13,7 @@ const resetDialog = document.querySelector("#reset-confirmation");
 const transferStatus = document.querySelector("#transfer-status");
 const drafts = new Map();
 let config;
+let defaults;
 let managed = false;
 
 function setBusy(busy) {
@@ -28,6 +29,7 @@ function draftFor(host) {
   if (!drafts.has(host)) {
     const saved = host ? Object.hasOwn(config.sites, host) && config.sites[host] : config.global;
     const draft = {
+      defaultChanges: {},
       images: (saved?.images ?? []).map((rule) => ({ ...rule })),
       videos: (saved?.videos ?? []).map((rule) => ({ ...rule })),
       rewrites: (saved?.rewrites ?? []).map((rule) => ({ ...rule }))
@@ -38,7 +40,7 @@ function draftFor(host) {
 }
 
 function renderScope(host) {
-  const hosts = new Set([...Object.keys(config.sites), ...drafts.keys()]);
+  const hosts = new Set([...Object.keys(defaults.sites), ...Object.keys(config.sites), ...drafts.keys()]);
   if (host) {
     hosts.add(host);
   }
@@ -55,11 +57,12 @@ function renderScope(host) {
 
   document.querySelector("#scope-title").textContent = host || "Global rules";
   document.querySelector("#scope-help").textContent = host
-    ? "Image rules for this site are checked first. Video selectors and URL replacements add to the global rules."
-    : "These rules apply to every enabled site.";
+    ? "Edit custom rules or turn built-in rules on and off. Open Global settings to see built-in rules that apply across sites."
+    : "Built-in rules update with Clean Media. Copy a rule to make an editable version.";
   saveStatus.textContent = "";
   for (const type of ruleTypes) {
     renderList(type);
+    renderBundledRules(type);
   }
 }
 
@@ -267,6 +270,36 @@ function renderList(type) {
   }));
 }
 
+function renderBundledRules(type) {
+  const host = scope.value;
+  const scopes = host ? matchingSites(defaults, host.replace(/^\*\./, "")) : [["", defaults.global]];
+  const entries = scopes.flatMap(([, rules]) => rules[type] ?? []);
+  const section = document.querySelector("#bundled-" + type);
+  section.hidden = !entries.length;
+  const draft = draftFor(host);
+  const renderRow = { images: imageRow, videos: videoRow, rewrites: rewriteRow }[type];
+  section.querySelector(".rule-list").replaceChildren(...entries.map(({ id, ...rule }) => {
+    const item = document.querySelector("#bundled-row").content.firstElementChild.cloneNode(true);
+    const title = rule.selector ?? rule.pattern;
+    item.querySelector("code").textContent = title;
+    const toggle = item.querySelector("input");
+    toggle.setAttribute("aria-label", "Enable built-in rule " + title);
+    toggle.checked = draft.defaultChanges[id] ?? !config.disabledDefaults.includes(id);
+    toggle.addEventListener("change", () => { draft.defaultChanges[id] = toggle.checked; });
+    const reference = renderRow([structuredClone(rule)], 0);
+    reference.disabled = true;
+    reference.querySelector(".row-actions").remove();
+    reference.querySelector("legend").textContent = "Built-in settings";
+    item.append(reference);
+    item.querySelector("button").addEventListener("click", () => {
+      draft[type].unshift(structuredClone(rule));
+      renderList(type);
+      document.querySelector("#" + type + " input")?.focus();
+    });
+    return item;
+  }));
+}
+
 for (const button of document.querySelectorAll(".add-rule")) {
   button.addEventListener("click", () => {
     const { type } = button.dataset;
@@ -300,7 +333,7 @@ form.addEventListener("input", () => {
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const host = scope.value;
-  const draft = draftFor(host);
+  const { defaultChanges, ...draft } = draftFor(host);
   const patterns = document.querySelectorAll('#rewrites [name="pattern"]');
   for (const [index, input] of patterns.entries()) {
     const { pattern, flags } = draft.rewrites[index];
@@ -311,7 +344,7 @@ form.addEventListener("submit", async (event) => {
   }
   setBusy(true);
   try {
-    config = await browser.runtime.sendMessage({ type: "save-media-rules", host, rules: draft });
+    config = await browser.runtime.sendMessage({ type: "save-media-rules", host, rules: draft, defaultChanges });
     drafts.delete(host);
     renderScope(host);
     saveStatus.textContent = "Saved. Refresh open pages to apply your changes.";
@@ -388,12 +421,13 @@ resetDialog.addEventListener("close", async () => {
 });
 
 async function start() {
-  const result = await readConfig();
+  const [result, bundled] = await Promise.all([readConfig(), readBundledConfig()]);
   if (result.error) {
     status.textContent = "Invalid Firefox managed configuration. " + result.error;
     return;
   }
   config = result.config;
+  defaults = bundled;
   managed = result.managed;
   const site = new URLSearchParams(location.search).get("site");
   let host = "";

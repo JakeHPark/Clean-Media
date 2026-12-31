@@ -208,7 +208,7 @@ function validateRules(value, path, site = false) {
 }
 
 function validateConfig(value) {
-  if (!isObject(value) || Object.keys(value).some((key) => !["global", "sites", "playerCompatibility"].includes(key))) {
+  if (!isObject(value) || Object.keys(value).some((key) => !["global", "sites", "disabledDefaults", "playerCompatibility"].includes(key))) {
     throw new Error("The configuration must be an object with global and/or sites rules.");
   }
   const global = validateRules(Object.hasOwn(value, "global") ? value.global : {}, "global");
@@ -224,15 +224,54 @@ function validateConfig(value) {
   };
 }
 
+function ruleScopes(config) {
+  return [["", config.global], ...Object.entries(config.sites)];
+}
+
 async function readBundledConfig() {
   const response = await fetch(browser.runtime.getURL("config.json"));
-  return validateConfig(await response.json());
+  const source = await response.json();
+  const ids = new Set();
+  const idsByScope = new Map();
+  for (const [host, scope] of ruleScopes(source)) {
+    const scopeIds = {};
+    idsByScope.set(host, scopeIds);
+    for (const type of ruleTypes) {
+      scopeIds[type] = (scope[type] ?? []).map(({ id }) => {
+        if (typeof id !== "string" || !id || ids.has(id)) {
+          throw new Error("Every bundled rule needs a unique ID.");
+        }
+        ids.add(id);
+        return id;
+      });
+      if (scope[type]) scope[type] = scope[type].map(({ id, ...rule }) => rule);
+    }
+  }
+  const rules = validateConfig(source);
+  for (const [host, scope] of ruleScopes(rules)) {
+    for (const type of ruleTypes) {
+      (scope[type] ?? []).forEach((rule, index) => { rule.id = idsByScope.get(host)[type][index]; });
+    }
+  }
+  return rules;
 }
 
 async function readSavedConfig(value) {
   const saved = typeof value === "string" ? JSON.parse(value) : value;
   const config = validateConfig(saved);
-  const defaults = await readBundledConfig();
+  if (Object.hasOwn(saved, "disabledDefaults")) {
+    if (!Array.isArray(saved.disabledDefaults)
+        || saved.disabledDefaults.some((id) => typeof id !== "string" || !id)) {
+      throw new Error("Disabled built-in rules must be listed by ID.");
+    }
+    config.disabledDefaults = [...new Set(saved.disabledDefaults)];
+    migrateVideoToggles(config);
+    migrateEnhancedVideoControls(config);
+    return config;
+  }
+
+  const response = await fetch(browser.runtime.getURL("legacy-defaults.json"));
+  const defaults = validateConfig(await response.json());
   function upgradeVideos(rules, original, bundled) {
     const legacySelectors = new Set(original.videos?.filter((entry) => typeof entry === "string").map((entry) => entry.trim()));
     rules.videos = rules.videos.map((rule) => {
@@ -255,7 +294,30 @@ async function readSavedConfig(value) {
   }
   migrateVideoToggles(config);
   migrateEnhancedVideoControls(config);
+  separateLegacyDefaults(config, defaults);
   return config;
+}
+
+function canonicalRule(rule, type) {
+  const normalized = type === "videos" ? { ...videoRuleToggleDefaults, enhancedVideoControls: false, ...rule }
+    : type === "rewrites" ? { resizeWrapper: true, ...rule, flags: [...(rule.flags ?? "")].sort().join("") }
+    : rule;
+  return JSON.stringify(normalized, function (key, value) {
+    return isObject(value) ? Object.fromEntries(Object.keys(value).sort().map((name) => [name, value[name]])) : value;
+  });
+}
+
+function separateLegacyDefaults(config, defaults) {
+  config.disabledDefaults = [];
+  for (const [host, scope] of ruleScopes(config)) {
+    const bundled = host ? defaults.sites[host] : defaults.global;
+    if (!bundled) continue;
+    for (const type of ruleTypes) {
+      if (!scope[type] || !bundled[type]) continue;
+      const signatures = new Set(bundled[type].map((rule) => canonicalRule(rule, type)));
+      scope[type] = scope[type].filter((rule) => !signatures.has(canonicalRule(rule, type)));
+    }
+  }
 }
 
 function migrateEnhancedVideoControls(config) {
@@ -340,7 +402,7 @@ async function readConfig() {
   if (Object.hasOwn(local, storageKey)) {
     return { config: await readSavedConfig(local[storageKey]), managed: false };
   }
-  return { config: await readBundledConfig(), managed: false };
+  return { config: { ...validateConfig({}), disabledDefaults: [] }, managed: false };
 }
 
 function matchingSites(config, hostname) {
@@ -362,15 +424,22 @@ function isSiteEnabled(config, host) {
   return siteOverride(config, host, "enabled") ?? true;
 }
 
-function rulesFor(config, hostname) {
+function rulesFor(config, hostname, defaults = { global: {}, sites: {} }) {
   const sites = matchingSites(config, hostname);
-  const scopes = [config.global, ...sites.map(([, rules]) => rules)];
-  const imageScopes = sites.slice().sort(([a], [b]) => {
+  const builtinSites = matchingSites(defaults, hostname);
+  const priorities = [...new Set([...sites, ...builtinSites].map(([host]) => host))].sort((a, b) => {
     return Number(a.startsWith("*.")) - Number(b.startsWith("*.")) || b.length - a.length;
   });
+  const disabled = new Set(config.disabledDefaults);
+  const rules = (type, own, bundled) => [
+    ...(own?.[type] ?? []),
+    ...(bundled?.[type] ?? []).filter(({ id }) => !disabled.has(id)).map(({ id, ...rule }) => rule)
+  ];
+  const siteRules = (type, hosts) => hosts.flatMap((host) => rules(type, config.sites[host], defaults.sites[host]));
   return {
-    images: [...imageScopes.flatMap(([, rules]) => rules.images), ...config.global.images],
-    videos: [...imageScopes.flatMap(([, rules]) => rules.videos), ...config.global.videos],
-    rewrites: scopes.flatMap((rules) => rules.rewrites ?? [])
+    images: [...siteRules("images", priorities), ...rules("images", config.global, defaults.global)],
+    videos: [...siteRules("videos", priorities), ...rules("videos", config.global, defaults.global)],
+    rewrites: [...rules("rewrites", config.global, defaults.global),
+      ...siteRules("rewrites", [...new Set([...sites, ...builtinSites].map(([host]) => host))])]
   };
 }

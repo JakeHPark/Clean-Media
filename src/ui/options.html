@@ -34,7 +34,7 @@
 
     <details class="card config-transfer" id="config-transfer" hidden>
       <summary>Import, export, or reset settings</summary>
-      <p id="transfer-help">Export downloads the saved settings. Import replaces all global and site settings and clears unsaved edits.</p>
+      <p id="transfer-help">Export backs up custom rules and which built-in rules are off. Import replaces saved settings and clears unsaved edits.</p>
       <div class="row-actions">
         <button type="button" id="import-config" aria-describedby="transfer-help">Import JSON</button>
         <button type="button" id="export-config" aria-describedby="transfer-help">Export JSON</button>
@@ -47,7 +47,7 @@
     <dialog id="reset-confirmation" class="card reset-dialog" aria-labelledby="reset-title" aria-describedby="reset-help">
       <form method="dialog">
         <h2 id="reset-title">Reset all settings?</h2>
-        <p id="reset-help">This will restore the bundled defaults and clear your custom global rules, site rules, site toggles, and unsaved edits.</p>
+        <p id="reset-help">This will re-enable the built-in rules and clear your custom rules, site toggles, and unsaved edits.</p>
         <div class="row-actions">
           <button value="cancel" autofocus>Cancel</button>
           <button value="reset" class="primary">Reset settings</button>
@@ -66,18 +66,21 @@
           <p>Choose linked thumbnails to replace with full-size images. If an image matches several rules, the first one decides how Clean Media resizes the box around it.</p>
           <div id="images" class="rule-list"></div>
           <button type="button" class="add-rule" data-type="images">Add image rule</button>
+          <details id="bundled-images" class="bundled-rules" hidden><summary>Built-in image rules</summary><div class="rule-list"></div></details>
         </section>
         <section class="card rule-group" aria-labelledby="videos-title">
           <h3 id="videos-title">Video settings</h3>
           <p>Choose how Clean Media handles each player.</p>
           <div id="videos" class="rule-list"></div>
           <button type="button" class="add-rule" data-type="videos">Add video rule</button>
+          <details id="bundled-videos" class="bundled-rules" hidden><summary>Built-in video rules</summary><div class="rule-list"></div></details>
         </section>
         <section class="card rule-group" aria-labelledby="rewrites-title">
           <h3 id="rewrites-title">URL replacements</h3>
           <p>Match the full image URL with a regular expression. Use <code>$1</code> for a captured group.</p>
           <div id="rewrites" class="rule-list"></div>
           <button type="button" class="add-rule" data-type="rewrites">Add URL replacement</button>
+          <details id="bundled-rewrites" class="bundled-rules" hidden><summary>Built-in URL replacements</summary><div class="rule-list"></div></details>
         </section>
         <div class="save-bar">
           <button type="submit" id="save" class="primary">Save settings</button>
@@ -85,6 +88,16 @@
         </div>
       </fieldset>
     </form>
+
+    <template id="bundled-row">
+      <details class="bundled-rule">
+        <summary><code></code></summary>
+        <div class="row-actions">
+          <label class="site-toggle"><input type="checkbox"> Enabled</label>
+          <button type="button">Copy to custom rules</button>
+        </div>
+      </details>
+    </template>
 
     <template id="video-row">
       <fieldset class="video-row">

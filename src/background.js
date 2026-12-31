@@ -33,7 +33,7 @@ async function mediaRules(sender) {
   if ((topHost && !isSiteEnabled(config, topHost)) || !isSiteEnabled(config, host)) {
     return null;
   }
-  return rulesFor(config, host);
+  return rulesFor(config, host, await readBundledConfig());
 }
 
 browser.runtime.onMessage.addListener((message, sender) => {
@@ -48,14 +48,29 @@ browser.runtime.onMessage.addListener((message, sender) => {
   }
   if (message?.type === "reset-media-config") {
     return queueConfigChange(async () => {
-      const defaults = await readBundledConfig();
       await browser.storage.local.remove(storageKey);
-      return defaults;
+      return { ...validateConfig({}), disabledDefaults: [] };
     });
   }
   if (message?.type === "save-media-rules") {
-    return updateConfig((config) => {
+    return updateConfig(async (config) => {
       const rules = validateRules(message.rules, "Rules");
+      const changes = message.defaultChanges ?? {};
+      if (!isObject(changes)) throw new Error("Invalid built-in rule settings.");
+      if (Object.keys(changes).length) {
+        const defaults = await readBundledConfig();
+        const ids = new Set(ruleScopes(defaults).flatMap(([, scope]) =>
+          ruleTypes.flatMap((type) => (scope[type] ?? []).map(({ id }) => id))));
+        const disabled = new Set(config.disabledDefaults);
+        for (const [id, enabled] of Object.entries(changes)) {
+          if (!ids.has(id) || typeof enabled !== "boolean") {
+            throw new Error("Invalid built-in rule setting.");
+          }
+          if (enabled) disabled.delete(id);
+          else disabled.add(id);
+        }
+        config.disabledDefaults = [...disabled];
+      }
       if (message.host === "") {
         config.global = rules;
       } else {

@@ -2,71 +2,77 @@
   "global": {
     "images": [
       {
-        "selector": "img:is([class^=\"wp-image-\"], [class*=\" wp-image-\"])",
+        "id": "wordpress-attachment", "selector": "img:is([class^=\"wp-image-\"], [class*=\" wp-image-\"])",
         "wrapper": { "selector": ".wp-caption" }
       },
-      { "selector": "img[class*=\"thumbnail\"]" },
-      { "selector": "img.fg-image" },
-      { "selector": ".wp-block-gallery .wp-block-image a img" },
-      { "selector": ".wp-block-gallery .blocks-gallery-item a img" },
-      { "selector": ".gallery-item .gallery-icon a img" },
-      { "selector": ".ngg-gallery-thumbnail a img" },
-      { "selector": ".woocommerce-product-gallery__image a img" },
-      { "selector": "a[data-pswp-width][data-pswp-height] img" },
-      { "selector": "a[data-fancybox] img" },
-      { "selector": "img[src*=\"blogger.googleusercontent.com\"]" }
+      { "id": "thumbnail-class", "selector": "img[class*=\"thumbnail\"]" },
+      { "id": "foogallery", "selector": "img.fg-image" },
+      { "id": "wordpress-gallery", "selector": ".wp-block-gallery .wp-block-image a img" },
+      { "id": "wordpress-legacy-gallery", "selector": ".wp-block-gallery .blocks-gallery-item a img" },
+      { "id": "classic-gallery", "selector": ".gallery-item .gallery-icon a img" },
+      { "id": "nextgen", "selector": ".ngg-gallery-thumbnail a img" },
+      { "id": "woocommerce", "selector": ".woocommerce-product-gallery__image a img" },
+      { "id": "photoswipe", "selector": "a[data-pswp-width][data-pswp-height] img" },
+      { "id": "fancybox", "selector": "a[data-fancybox] img" },
+      { "id": "blogger-images", "selector": "img[src*=\"blogger.googleusercontent.com\"]" }
     ],
     "videos": [
       {
-        "selector": ".video-js, .vjs-mobile-ui, :has(> video.vjs-tech)",
-        "hideControls": ".vjs-control-bar, .vjs-big-play-button, .vjs-poster, .vjs-loading-spinner, .vjs-touch-overlay",
+        "id": "videojs-mobile", "selector": ".vjs-mobile-ui, .vjs-android, .vjs-device-android, .vjs-is-mobile, .vjs-touch-enabled, .video-js:has(> :is(.vjs-touch-overlay, .vjs-mobile-buttons-overlay))",
+        "showNativeControlsEarly": true,
+        "hideControls": ".vjs-control-bar, .vjs-big-play-button, .vjs-poster, .vjs-loading-spinner, .vjs-touch-overlay, .vjs-mobile-buttons-overlay",
         "leaveSiteControlsOnWhen": ".vjs-ad-playing, .vjs-ad-loading, .vjs-error"
       },
       {
-        "selector": ".mejs__container, .mejs-container",
+        "id": "videojs", "selector": ":is(.video-js, :has(> video.vjs-tech)):not(.vjs-mobile-ui, .vjs-android, .vjs-device-android, .vjs-is-mobile, .vjs-touch-enabled, :has(> :is(.vjs-touch-overlay, .vjs-mobile-buttons-overlay)))",
+        "hideControls": ".vjs-control-bar, .vjs-big-play-button, .vjs-poster, .vjs-loading-spinner",
+        "leaveSiteControlsOnWhen": ".vjs-ad-playing, .vjs-ad-loading, .vjs-error"
+      },
+      {
+        "id": "mediaelement", "selector": ".mejs__container, .mejs-container",
         "showNativeControlsEarly": true,
         "hideControls": ".mejs__controls, .mejs-controls, .mejs__overlay-play, .mejs-overlay-play, .mejs__poster, .mejs-poster, :is(.mejs__overlay, .mejs-overlay):has(:is(.mejs__overlay-loading, .mejs-overlay-loading))"
       },
       {
-        "selector": ".plyr.plyr--video.plyr--html5",
+        "id": "plyr", "selector": ".plyr.plyr--video.plyr--html5",
         "showNativeControlsEarly": true,
         "hideControls": ".plyr__controls, .plyr__control--overlaid, .plyr__poster, .plyr__preview-thumb, .plyr__preview-scrubbing"
       },
       {
-        "selector": ".jwplayer",
+        "id": "jwplayer-class", "selector": ".jwplayer",
         "hideControls": ".jw-controls, .jw-controlbar, .jw-display-container, .jw-title, .jw-rightclick",
         "leaveSiteControlsOnWhen": ".jw-flag-ads, .jw-state-idle, .jw-state-error, .jw-state-complete, .jw-ads-view, .jw-ad-container"
       },
       {
-        "selector": "jwplayer",
+        "id": "jwplayer-element", "selector": "jwplayer",
         "hideControls": ".jw-controls, .jw-controlbar, .jw-display-container, .jw-title, .jw-rightclick",
         "leaveSiteControlsOnWhen": ".jw-flag-ads, .jw-state-idle, .jw-state-error, .jw-state-complete, .jw-ads-view, .jw-ad-container"
       },
-      { "selector": "video", "useNativeVideoControls": false, "preferVideoSources": true }
+      { "id": "child-video-source", "selector": "video", "useNativeVideoControls": false, "preferVideoSources": true }
     ],
     "rewrites": [
       {
-        "pattern": "^(https?://)(?:upload|thumb)\\.wikimedia\\.org(/[^/?#]+/[^/?#]+)/thumb/([0-9a-f]/[0-9a-f]{2}/[^/?#]+)/[^/?#]+(?:[?#].*)?$",
+        "id": "wikimedia", "pattern": "^(https?://)(?:upload|thumb)\\.wikimedia\\.org(/[^/?#]+/[^/?#]+)/thumb/([0-9a-f]/[0-9a-f]{2}/[^/?#]+)/[^/?#]+(?:[?#].*)?$",
         "replacement": "$1upload.wikimedia.org$2/$3",
         "excludeSelector": ":is(.fastcci-buttonset, button, [role=button], [role=menu], [role=menuitem], .see-also, .mbox-image) img, .mw-parser-output .infobox img:not(figure img, .mw-file-description img)"
       },
       {
-        "pattern": "^https?://t2\\.pixhost\\.[a-z]+/thumbs(?=[/?#]|$)",
+        "id": "pixhost", "pattern": "^https?://t2\\.pixhost\\.[a-z]+/thumbs(?=[/?#]|$)",
         "replacement": "https://img2.pixhost.cc/images"
       }
     ]
   },
   "sites": {
-    "*.blogspot.com": { "images": [{ "selector": "img" }] },
+    "*.blogspot.com": { "images": [{ "id": "blogspot", "selector": "img" }] },
     "*.dotoritv.com": {
       "videos": [
-        { "selector": "video", "enhancedVideoControls": { "saveKey": "q:v" } }
+        { "id": "dotoritv", "selector": "video", "enhancedVideoControls": { "saveKey": "q:v" } }
       ]
     },
     "*.nypost.com": {
       "videos": [
         {
-          "selector": ".nyp-video-player",
+          "id": "nypost-article", "selector": ".nyp-video-player",
           "keepOriginalVideo": true,
           "hideControls": ".jw-controls, .jw-controlbar, .jw-display-container, .jw-title, .jw-rightclick, cnx-lit-ui-template",
           "leaveSiteControlsOnWhen": ".jw-flag-ads, .jw-state-idle, .jw-state-error, .jw-state-complete, .cnx-in-ad, .cnx-in-ad-container, .jw-ads-view, .jw-ad-container, .cnx-ad-container, .cnx-ad-slot",
@@ -77,7 +83,7 @@
           }
         },
         {
-          "selector": ":has(> cnx-lit-ui-template):has(video)",
+          "id": "nypost-connatix", "selector": ":has(> cnx-lit-ui-template):has(video)",
           "keepOriginalVideo": true,
           "hideControls": "cnx-lit-ui-template",
           "leaveSiteControlsOnWhen": ".cnx-in-ad, .cnx-in-ad-container, .cnx-ad-container, .cnx-ad-slot"
