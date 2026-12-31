@@ -186,3 +186,7 @@ Each video rule can set `useNativeVideoControls` (defaults to `true`), `keepOrig
 A video rule requires `selector` and accepts optional `hideControls` and `leaveSiteControlsOnWhen` selectors. Set `showNativeControlsEarly` to `true` to use Firefox controls as soon as the video has a source. The optional `publishedFile` fallback uses `clipIdSelector`, `clipIdAttribute` (defaults to `id`), `clipIdPattern`, and `fileUrlPattern`. The first capture group of both patterns must identify the same clip. Older backups with string video selectors still load.
 
 `enhancedVideoControls` is an optional video rule setting. Use `true` for the built-in shortcut steps and playback memory, or provide an object with any of `overlayParentSelector`, `saveKey`, `arrowSeekSeconds` (default `5`), `jlSeekSeconds` (default `10`), and `volumeStep` (default `0.1`, or 10 percentage points). Use `false` or omit it to turn it off for that rule. Older backups with a separate enhanced-controls setting are upgraded on import.
+
+## Debugging on Android via wireless ADB
+
+Refer to [this guide](https://gist.github.com/JakeHPark/a908ba5f61a9a9fb28159b1297d52350) for wireless debugging, with additional instructions for NixOS.
